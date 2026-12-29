@@ -33,6 +33,19 @@ data class RemoteLiveKitJoinCredentials(
   val expiresInSeconds: Int
 )
 
+
+internal fun parseDoctorAvailability(json: JSONObject): RemoteDoctorAvailability {
+  val status = json.optString("status", "OFFLINE")
+  require(status in setOf("ONLINE", "BUSY", "OFFLINE", "DISCONNECTED")) {
+    "Server returned an unsupported doctor availability status."
+  }
+  return RemoteDoctorAvailability(
+    status = status,
+    acceptingCalls = json.optBoolean("acceptingCalls", false),
+    lastHeartbeatAt = json.optString("lastHeartbeatAt").takeIf { it.isNotBlank() && it != "null" }
+  )
+}
+
 internal fun parseLiveKitJoinCredentials(json: JSONObject): RemoteLiveKitJoinCredentials {
   val serverUrl = json.optString("serverUrl")
   val serverUri = runCatching { java.net.URI(serverUrl) }.getOrNull()
@@ -105,17 +118,7 @@ class BackendDoctorConsultationsRepository(
       method = "GET",
       path = "/api/v1/doctors/me/availability",
       requiresAuth = true,
-      responseParser = { json ->
-        val status = json.optString("status", "OFFLINE")
-        require(status in setOf("ONLINE", "BUSY", "OFFLINE", "DISCONNECTED")) {
-          "Server returned an unsupported doctor availability status."
-        }
-        RemoteDoctorAvailability(
-          status = status,
-          acceptingCalls = json.optBoolean("acceptingCalls", false),
-          lastHeartbeatAt = json.optString("lastHeartbeatAt").takeIf { it.isNotBlank() && it != "null" }
-        )
-      }
+      responseParser = ::parseDoctorAvailability
     )
   }
 
@@ -127,13 +130,7 @@ class BackendDoctorConsultationsRepository(
       path = "/api/v1/doctors/me/availability",
       requiresAuth = true,
       requestBodyJson = JSONObject().put("status", status),
-      responseParser = { json ->
-        RemoteDoctorAvailability(
-          status = json.optString("status", "OFFLINE"),
-          acceptingCalls = json.optBoolean("acceptingCalls", false),
-          lastHeartbeatAt = json.optString("lastHeartbeatAt").takeIf { it.isNotBlank() && it != "null" }
-        )
-      }
+      responseParser = ::parseDoctorAvailability
     )
   }
 
