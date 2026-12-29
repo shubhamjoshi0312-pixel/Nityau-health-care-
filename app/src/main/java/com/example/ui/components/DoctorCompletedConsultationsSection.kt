@@ -187,12 +187,45 @@ fun DoctorCompletedConsultationsSection(
               }, fontSize = 12.sp, color = Color(0xFF52635D)
             )
             if (consultation.prescriptionStatus == "DRAFT") {
-              Text(
-                if (isHindi) "इस ड्राफ्ट को सुरक्षित रूप से फिर खोलने की सुविधा अभी बाकी है। इसे नया लिखकर सेव न करें।"
-                else "Restoring this saved draft is not available yet. Do not replace it with a blank draft.",
-                fontSize = 11.sp,
-                color = Color(0xFF9A6700)
-              )
+              OutlinedButton(
+                onClick = {
+                  scope.launch {
+                    saving = true
+                    error = null
+                    when (val result = repository.getDoctorPrescriptionDraft(consultation.id)) {
+                      is BackendApiResult.Success -> {
+                        val draft = result.data
+                        selected = consultation
+                        diagnosis = draft.diagnosis.orEmpty()
+                        clinicalNotes = draft.clinicalNotes.orEmpty()
+                        advice = draft.advice.orEmpty()
+                        followUpInstructions = draft.followUpInstructions.orEmpty()
+                        followUpDays = draft.followUpDays?.toString().orEmpty()
+                        draftItems.clear()
+                        draft.items.forEach { item ->
+                          draftItems.add(PrescriptionDraftItem(
+                            itemType = item.itemType,
+                            displayName = item.displayName,
+                            dosage = item.dosage.orEmpty(),
+                            route = item.route.orEmpty(),
+                            frequency = item.frequency.orEmpty(),
+                            durationDays = item.durationDays?.toString().orEmpty(),
+                            instructions = item.instructions.orEmpty()
+                          ))
+                        }
+                        notice = if (isHindi) "मौजूदा ड्राफ्ट लोड हो गया।" else "Existing draft loaded."
+                      }
+                      is BackendApiResult.Unauthorized -> { error = if (isHindi) result.messageHi else result.messageEn; onSessionExpired() }
+                      is BackendApiResult.OfflineMode -> error = if (isHindi) result.messageHi else result.messageEn
+                      is BackendApiResult.ApiError -> error = if (isHindi) result.messageHi else result.messageEn
+                      is BackendApiResult.NetworkError -> error = if (isHindi) result.messageHi else result.messageEn
+                      is BackendApiResult.ValidationError -> error = if (isHindi) result.messageHi else result.messageEn
+                    }
+                    saving = false
+                  }
+                },
+                enabled = !saving
+              ) { Text(if (isHindi) "ड्राफ्ट खोलें" else "Open draft") }
             } else if (consultation.prescriptionStatus != "FINALIZED") {
               OutlinedButton(onClick = {
                 selected = consultation
