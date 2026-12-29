@@ -19,6 +19,13 @@ data class RemoteDoctorIncomingConsultation(
   val expiresAt: String
 )
 
+
+data class RemoteDoctorAvailability(
+  val status: String,
+  val acceptingCalls: Boolean,
+  val lastHeartbeatAt: String?
+)
+
 data class RemoteLiveKitJoinCredentials(
   val serverUrl: String,
   val participantToken: String,
@@ -89,6 +96,56 @@ class BackendDoctorConsultationsRepository(
       )
     }
     return null
+  }
+
+
+  suspend fun getAvailability(): BackendApiResult<RemoteDoctorAvailability> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors/me/availability",
+      requiresAuth = true,
+      responseParser = { json ->
+        val status = json.optString("status", "OFFLINE")
+        require(status in setOf("ONLINE", "BUSY", "OFFLINE", "DISCONNECTED")) {
+          "Server returned an unsupported doctor availability status."
+        }
+        RemoteDoctorAvailability(
+          status = status,
+          acceptingCalls = json.optBoolean("acceptingCalls", false),
+          lastHeartbeatAt = json.optString("lastHeartbeatAt").takeIf { it.isNotBlank() && it != "null" }
+        )
+      }
+    )
+  }
+
+  suspend fun setAvailability(status: String): BackendApiResult<RemoteDoctorAvailability> {
+    require(status in setOf("ONLINE", "BUSY", "OFFLINE")) { "Unsupported doctor availability status." }
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/doctors/me/availability",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("status", status),
+      responseParser = { json ->
+        RemoteDoctorAvailability(
+          status = json.optString("status", "OFFLINE"),
+          acceptingCalls = json.optBoolean("acceptingCalls", false),
+          lastHeartbeatAt = json.optString("lastHeartbeatAt").takeIf { it.isNotBlank() && it != "null" }
+        )
+      }
+    )
+  }
+
+  suspend fun sendAvailabilityHeartbeat(): BackendApiResult<Boolean> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/doctors/me/heartbeat",
+      requiresAuth = true,
+      requestBodyJson = JSONObject(),
+      responseParser = { json -> json.optBoolean("heartbeatAccepted", false) }
+    )
   }
 
   suspend fun listIncoming(): BackendApiResult<List<RemoteDoctorIncomingConsultation>> {
