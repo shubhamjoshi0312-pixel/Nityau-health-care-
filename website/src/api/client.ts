@@ -2,7 +2,7 @@
  * NityaAyu / AYUVDWAR Healthcare Website — Secure API Client
  *
  * Security & Performance Rules Enforced:
- * 1. Access tokens are stored ONLY in volatile JavaScript memory (inMemoryAccessToken).
+ * 1. Access tokens are stored ONLY in volatile JavaScript memory; browser reloads restore identity via HttpOnly cookies.
  * 2. Access tokens and clinical/booking/admin responses are NEVER persisted in localStorage,
  *    sessionStorage, IndexedDB, or shared browser caches.
  * 3. Patient Medical Records, Lab Reports, Bookings, and Admin Data are NEVER stored in any
