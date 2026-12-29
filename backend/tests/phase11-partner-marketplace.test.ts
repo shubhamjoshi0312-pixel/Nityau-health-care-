@@ -480,6 +480,78 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(unchangedBooking?.bookingStatus, MarketplaceBookingStatus.PENDING_PAYMENT);
   });
 
+  it('0c. Payment idempotency replay is restricted to the original booking owner and booking', async () => {
+    const setupA = await seedVerifiedPartnerWithServiceAndSlot();
+    const setupB = await seedVerifiedPartnerWithServiceAndSlot();
+    const patientA = await seedPatientWithConsent('PaymentReplayOwner');
+    const patientB = await seedPatientWithConsent('PaymentReplayOther');
+    const createBooking = async (patient: any, setup: any, suffix: string) =>
+      sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+        token: patient.token,
+        body: {
+          idempotencyKey: `payment-replay-booking-${suffix}-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      });
+
+    const bookingA = await createBooking(patientA, setupA, 'A');
+    const bookingB = await createBooking(patientB, setupB, 'B');
+    assert.equal(bookingA.status, 201);
+    assert.equal(bookingB.status, 201);
+
+    const idempotencyKey = `payment-replay-${crypto.randomUUID()}`;
+    const firstPayment = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/payments`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          amountPaise: bookingA.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: `UTRREPLAY${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        },
+      }
+    );
+    assert.equal(firstPayment.status, 201);
+
+    const crossBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingB.body.data.id}/payments`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          amountPaise: bookingB.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: `UTRREPLAY${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        },
+      }
+    );
+    assert.equal(crossBookingReplay.status, 409);
+
+    const crossUserReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/payments`,
+      {
+        token: patientB.token,
+        body: {
+          idempotencyKey,
+          amountPaise: bookingA.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: `UTRREPLAY${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        },
+      }
+    );
+    assert.equal(crossUserReplay.status, 403);
+  });
+
   it('0a. New bank-account payout registration is rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     const rejected = await sendRequest(
