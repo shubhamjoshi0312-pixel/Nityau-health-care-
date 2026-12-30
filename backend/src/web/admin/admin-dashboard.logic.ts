@@ -69,6 +69,7 @@ export function getAdminRoleCapabilities(role: string | null | undefined): Admin
   }
 
   const isFinanceOnly = normalized === UserRole.FINANCE_ADMIN;
+  const isSupportOnly = normalized === UserRole.SUPPORT_ADMIN;
 
   return {
     isAllowedAdminConsole: true,
@@ -91,7 +92,7 @@ export function getAdminRoleCapabilities(role: string | null | undefined): Admin
       normalized === UserRole.CLINICAL_ADMIN,
     canManageMarketplaceFinance:
       normalized === UserRole.SUPER_ADMIN || normalized === UserRole.FINANCE_ADMIN,
-    canViewClinicalDetails: !isFinanceOnly,
+    canViewClinicalDetails: !isFinanceOnly && !isSupportOnly,
   };
 }
 

@@ -3025,6 +3025,20 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       'Confidential HIV/Oncology clinical history notes'
     );
 
+    // SUPPORT_ADMIN must not receive patient address or clinical notes from the same booking.
+    const supportAdmin = seedActor(UserRole.SUPPORT_ADMIN);
+    const supportView = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/admin/marketplace/bookings/${bookingId}`,
+      { token: supportAdmin.token }
+    );
+    assert.equal(supportView.status, 200);
+    assert.equal(supportView.body.data.patientAddress, undefined);
+    assert.equal(supportView.body.data.clinicalNotes, undefined);
+    assert.equal(supportView.body.data.patientAddressEncrypted, undefined);
+    assert.equal(supportView.body.data.clinicalNotesEncrypted, undefined);
+
     // 8c. Complete booking, queue it in an unpaid PartnerPayoutRequest, then open a ServiceDisputeTicket -> unpaid payout request is automatically CANCELLED_SUPERSEDED
     const paySub = await sendRequest(
       baseUrl,
@@ -3504,6 +3518,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].clinicalNotes, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
+
+    const supportAdmin = seedActor(UserRole.SUPPORT_ADMIN);
+    const supportOverviewRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/admin/marketplace/overview',
+      { token: supportAdmin.token }
+    );
+    assert.equal(supportOverviewRes.status, 200);
+    assert.equal(supportOverviewRes.body.data.roleCapabilities.canViewClinicalDetails, false);
+    const supportBookingView = supportOverviewRes.body.data.bookings.find(
+      (item: Record<string, unknown>) => item.id === bookingId
+    );
+    assert.ok(supportBookingView);
+    assert.equal(supportBookingView.patientAddress, undefined);
+    assert.equal(supportBookingView.clinicalNotes, undefined);
   });
 });
 

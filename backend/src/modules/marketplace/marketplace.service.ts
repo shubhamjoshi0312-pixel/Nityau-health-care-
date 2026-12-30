@@ -508,7 +508,9 @@ export class MarketplaceService {
     booking: Record<string, any>,
     options: { viewerRole: UserRole; isPatientOwner?: boolean }
   ) {
-    const isFinanceAdmin = options.viewerRole === UserRole.FINANCE_ADMIN;
+    const canViewSensitivePatientDetails =
+      options.viewerRole !== UserRole.FINANCE_ADMIN &&
+      options.viewerRole !== UserRole.SUPPORT_ADMIN;
     const out: Record<string, any> = {
       id: booking.id,
       idempotencyKey: booking.idempotencyKey,
@@ -598,8 +600,8 @@ export class MarketplaceService {
         booking.updatedAt instanceof Date ? booking.updatedAt.toISOString() : booking.updatedAt,
     };
 
-    // FINANCE_ADMIN clinical data firewall: never expose decrypted clinical notes or patient address
-    if (!isFinanceAdmin) {
+    // Finance and Support Admin must never receive decrypted patient address or clinical notes.
+    if (canViewSensitivePatientDetails) {
       if (booking.patientAddressEncrypted) {
         try {
           out.patientAddress = decryptFieldAes256Gcm(booking.patientAddressEncrypted);
