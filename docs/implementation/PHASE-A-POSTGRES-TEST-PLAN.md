@@ -40,3 +40,18 @@ Run `52762856464` (workflow commit `83febb3621751c66b611d5ff49431e2cfa2fc60a`):
 - Fresh and upgraded schema-only dumps differed only in PostgreSQL 18 pg_dump's random `\\restrict`/`\\unrestrict` per-dump token, not in schema DDL. The workflow now removes only those two generated token lines before comparing the dumps. This normalized comparison must pass in a rerun.
 
 The 393-line inherited drift remains a separate compatibility issue requiring review; no generated SQL was applied.
+
+
+## Clinical feature migrations ported to the staging baseline
+
+The six additive clinical migrations are being carried forward individually, not by merging the divergent clinical branch or copying its Prisma schema wholesale:
+- 20261213000000_lab_dual_fulfillment
+- 20261214000000_lab_clinical_specimen_review
+- 20261215000000_clinician_prescription_approval
+- 20261216000000_consultation_consent_grant_snapshot
+- 20261217000000_video_consultation_call_lock
+- 20261218000000_video_call_lifecycle
+
+The clinical branch's renamed duplicate `20261209000000_lab_sample_tracking_and_storage_health` is intentionally not copied because its SQL is byte-identical to the already-applied staging migration `20261210010000_lab_sample_tracking_and_storage_health`; staging migration identity is preserved. The clinical branch schema is not used wholesale because it omits staging's credential, refresh-token, PatientNotification, service-pincode and encrypted LabSampleTracking additions. Instead, only the six migrations' matching enums, relations, models and fields are merged into the staging schema.
+
+The combined candidate is tested as 25 migrations: fresh install, deployed 15-migration upgrade, idempotent deploy, migration ledger counts, schema drift against deployed baseline, and fresh-vs-upgrade schema equivalence. No live database is modified.
