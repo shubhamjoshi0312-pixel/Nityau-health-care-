@@ -147,10 +147,10 @@ enum AuditAction {
   STORAGE_INTEGRATION_CONNECTED
   STORAGE_INTEGRATION_REVOKED
   STORAGE_INTEGRATION_ERROR
+  LAB_CLINICAL_REVIEW_UPDATED
   REFRESH_TOKEN_ROTATED
   REFRESH_TOKEN_REUSE_DETECTED
   REFRESH_TOKEN_FAMILY_REVOKED
-  LAB_CLINICAL_REVIEW_UPDATED
 }
 
 enum PartnerCategory {
@@ -1599,7 +1599,7 @@ model ClinicalPrescriptionNotification {
   outbox                ClinicalNotificationOutbox?
   createdAt             DateTime                     @default(now()) @db.Timestamptz(3)
 
-  @@index([patientUserId, readAt, createdAt])
+  @@index([patientUserId, readAt, createdAt], map: "ClinicalPrescriptionNotification_patientUserId_readAt_createdAt")
 }
 
 model ClinicalNotificationOutbox {

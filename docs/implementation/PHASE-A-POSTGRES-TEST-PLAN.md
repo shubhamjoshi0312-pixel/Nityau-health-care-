@@ -55,3 +55,12 @@ The six additive clinical migrations are being carried forward individually, not
 The clinical branch's renamed duplicate `20261209000000_lab_sample_tracking_and_storage_health` is intentionally not copied because its SQL is byte-identical to the already-applied staging migration `20261210010000_lab_sample_tracking_and_storage_health`; staging migration identity is preserved. The clinical branch schema is not used wholesale because it omits staging's credential, refresh-token, PatientNotification, service-pincode and encrypted LabSampleTracking additions. Instead, only the six migrations' matching enums, relations, models and fields are merged into the staging schema.
 
 The combined candidate is tested as 25 migrations: fresh install, deployed 15-migration upgrade, idempotent deploy, migration ledger counts, schema drift against deployed baseline, and fresh-vs-upgrade schema equivalence. No live database is modified.
+
+
+## Clinical schema parity correction
+
+The first combined 25-migration run passed Prisma schema validation, fresh installation, deployed-baseline upgrade, idempotency and migration-ledger assertions. The baseline-drift comparison found only two incremental differences:
+1. PostgreSQL enum order: the clinical AuditAction value is added by migration 20261214000000, before the staging refresh-token enum values introduced by 20261216000000. The Prisma enum order is now aligned to that migration chronology.
+2. PostgreSQL truncates the long clinical notification index name to 63 characters. The Prisma index now explicitly maps to that exact persisted name.
+
+These are schema metadata alignment corrections only; no migration SQL was changed. The 25-migration disposable verification is rerun after this change.
