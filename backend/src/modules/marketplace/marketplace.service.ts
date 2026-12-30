@@ -4272,6 +4272,17 @@ export class MarketplaceService {
 
       const now = new Date();
       if (input.decision === 'OPEN_DISPUTE') {
+        const existingActiveDispute = await tx.serviceDisputeTicket.findFirst({
+          where: {
+            bookingId: booking.id,
+            status: {
+              in: [DisputeTicketStatus.OPEN, DisputeTicketStatus.UNDER_ADMIN_REVIEW],
+            },
+          },
+        });
+        if (existingActiveDispute) {
+          throw new AppError('An active dispute already exists for this booking', 409, ErrorCodes.CONFLICT);
+        }
         const updated = await tx.marketplaceBooking.update({
           where: { id: booking.id },
           data: {
@@ -4344,6 +4355,19 @@ export class MarketplaceService {
         tx
       );
       return updated;
+    }).catch(async (err) => {
+      if (isPrismaUniqueConstraintError(err)) {
+        const activeDispute = await prisma.serviceDisputeTicket.findFirst({
+          where: {
+            bookingId,
+            status: { in: [DisputeTicketStatus.OPEN, DisputeTicketStatus.UNDER_ADMIN_REVIEW] },
+          },
+        });
+        if (activeDispute) {
+          throw new AppError('An active dispute already exists for this booking', 409, ErrorCodes.CONFLICT);
+        }
+      }
+      throw err;
     });
     this.recordLockTrace(tracker);
     return this.sanitizeBooking(resolved, { viewerRole: adminActor.role });
@@ -6057,6 +6081,18 @@ export class MarketplaceService {
         throw new AppError('Only the patient, assigned partner, or an authorized admin can open a dispute ticket', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
 
+      const existingActiveDispute = await tx.serviceDisputeTicket.findFirst({
+        where: {
+          bookingId: booking.id,
+          status: {
+            in: [DisputeTicketStatus.OPEN, DisputeTicketStatus.UNDER_ADMIN_REVIEW],
+          },
+        },
+      });
+      if (existingActiveDispute) {
+        throw new AppError('An active dispute already exists for this booking', 409, ErrorCodes.CONFLICT);
+      }
+
       const settlement = await tx.partnerSettlementLedger.findUnique({
         where: { bookingId: booking.id },
       });
@@ -6142,6 +6178,19 @@ export class MarketplaceService {
         booking: updatedBooking,
         supersededPayoutRequestId,
       };
+    }).catch(async (err) => {
+      if (isPrismaUniqueConstraintError(err)) {
+        const activeDispute = await prisma.serviceDisputeTicket.findFirst({
+          where: {
+            bookingId,
+            status: { in: [DisputeTicketStatus.OPEN, DisputeTicketStatus.UNDER_ADMIN_REVIEW] },
+          },
+        });
+        if (activeDispute) {
+          throw new AppError('An active dispute already exists for this booking', 409, ErrorCodes.CONFLICT);
+        }
+      }
+      throw err;
     });
 
     this.recordLockTrace(tracker);
@@ -6188,8 +6237,20 @@ export class MarketplaceService {
         throw new AppError('Dispute ticket not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
-      const resolvedTicket = await tx.serviceDisputeTicket.update({
-        where: { id: ticketId },
+      if (
+        ticket.status !== DisputeTicketStatus.OPEN &&
+        ticket.status !== DisputeTicketStatus.UNDER_ADMIN_REVIEW
+      ) {
+        throw new AppError('Dispute ticket is already resolved or not active', 409, ErrorCodes.CONFLICT);
+      }
+
+      const transition = await tx.serviceDisputeTicket.updateMany({
+        where: {
+          id: ticketId,
+          status: {
+            in: [DisputeTicketStatus.OPEN, DisputeTicketStatus.UNDER_ADMIN_REVIEW],
+          },
+        },
         data: {
           status: input.status,
           resolvedByAdminUserId: adminActor.userId,
@@ -6197,6 +6258,15 @@ export class MarketplaceService {
           resolvedAt: new Date(),
         },
       });
+      if (transition.count !== 1) {
+        throw new AppError('Dispute ticket is already resolved or not active', 409, ErrorCodes.CONFLICT);
+      }
+      const resolvedTicket = await tx.serviceDisputeTicket.findUnique({
+        where: { id: ticketId },
+      });
+      if (!resolvedTicket) {
+        throw new AppError('Dispute ticket not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
 
       if (input.status === DisputeTicketStatus.RESOLVED_PARTNER_FAVOR) {
         const settlement = await tx.partnerSettlementLedger.findUnique({
@@ -6221,6 +6291,21 @@ export class MarketplaceService {
           });
         }
       }
+
+      await auditService.record(
+        {
+          actorId: adminActor.userId,
+          action: AuditAction.MARKETPLACE_DISPUTE_RESOLVED,
+          resourceType: 'ServiceDisputeTicket',
+          resourceId: resolvedTicket.id,
+          details: {
+            bookingId: ticket.bookingId,
+            previousStatus: ticket.status,
+            status: resolvedTicket.status,
+          },
+        },
+        tx
+      );
 
       return resolvedTicket;
     });

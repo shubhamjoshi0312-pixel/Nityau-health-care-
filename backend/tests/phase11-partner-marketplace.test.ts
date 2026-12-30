@@ -3188,6 +3188,20 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dispRes.status, 201);
     assert.deepEqual(dispRes.body.data.supersededPayoutIds, [unpaidPayoutId]);
 
+    const duplicateDisputeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/disputes`,
+      {
+        token: patientA.token,
+        body: {
+          category: 'INCOMPLETE_SERVICE',
+          description: 'Duplicate active dispute must be rejected',
+        },
+      }
+    );
+    assert.equal(duplicateDisputeRes.status, 409);
+
     const supersededPayout = await prisma.partnerPayoutRequest.findUnique({
       where: { id: unpaidPayoutId },
     });
@@ -3206,6 +3220,34 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       },
       (err: any) => err?.code === 'P2003'
     );
+
+    const disputeAdmin = seedActor(UserRole.SUPER_ADMIN);
+    const closeDisputeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: disputeAdmin.token,
+        body: {
+          status: DisputeTicketStatus.CLOSED,
+          resolutionNotes: 'Synthetic test closure for duplicate-resolution guard',
+        },
+      }
+    );
+    assert.equal(closeDisputeRes.status, 200);
+    const duplicateCloseDisputeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: disputeAdmin.token,
+        body: {
+          status: DisputeTicketStatus.CLOSED,
+          resolutionNotes: 'Second synthetic resolution must be rejected',
+        },
+      }
+    );
+    assert.equal(duplicateCloseDisputeRes.status, 409);
 
     // 8e. Suspending a partner flags active bookings with continuityHandoverRequired = true without auto-cancelling IN_PROGRESS care
     const slot3Start = new Date(Date.now() + 900 * 60 * 1000);
@@ -3291,6 +3333,50 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(lastAudit.details?.registrationNumber, undefined);
     assert.equal(lastAudit.details?.clinicalNotes, undefined);
     assert.equal(lastAudit.details?.completionOtp, undefined);
+
+    // 8g. Concurrent dispute creation on one booking must produce exactly one active ticket.
+    const raceSetup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 100_000,
+      homeVisitFeePaise: 0,
+    });
+    const raceBookingRes = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patientA.token,
+      body: {
+        idempotencyKey: `dispute-race-booking-${crypto.randomUUID()}`,
+        partnerProfileId: raceSetup.profileId,
+        serviceCatalogId: raceSetup.serviceId,
+        availabilitySlotId: raceSetup.slotId,
+        patientAddress: 'Synthetic test address, Todabhim 321611',
+      },
+    });
+    assert.equal(raceBookingRes.status, 201);
+    const raceBookingId = raceBookingRes.body.data.id as string;
+    await prisma.marketplaceBooking.update({
+      where: { id: raceBookingId },
+      data: { bookingStatus: MarketplaceBookingStatus.COMPLETED },
+    });
+    const concurrentDisputes = await Promise.all([
+      sendRequest(baseUrl, 'POST', `/api/v1/patient/marketplace/bookings/${raceBookingId}/disputes`, {
+        token: patientA.token,
+        body: { category: 'INCOMPLETE_SERVICE', description: 'Concurrent dispute attempt A' },
+      }),
+      sendRequest(baseUrl, 'POST', `/api/v1/patient/marketplace/bookings/${raceBookingId}/disputes`, {
+        token: patientA.token,
+        body: { category: 'INCOMPLETE_SERVICE', description: 'Concurrent dispute attempt B' },
+      }),
+    ]);
+    assert.deepEqual(
+      concurrentDisputes.map((response) => response.status).sort((a, b) => a - b),
+      [201, 409]
+    );
+    const activeRaceDisputes = await prisma.serviceDisputeTicket.count({
+      where: {
+        bookingId: raceBookingId,
+        status: { in: [DisputeTicketStatus.OPEN, DisputeTicketStatus.UNDER_ADMIN_REVIEW] },
+      },
+    });
+    assert.equal(activeRaceDisputes, 1);
   });
 
   // ==========================================================================
