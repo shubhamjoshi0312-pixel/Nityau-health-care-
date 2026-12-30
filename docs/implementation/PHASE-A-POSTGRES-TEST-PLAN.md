@@ -13,6 +13,6 @@ Exit checks:
 - `prisma migrate diff --from-migrations ... --to-schema-datamodel ... --exit-code` reports no schema drift.
 - Schema-only PostgreSQL dumps from fresh and upgrade databases are identical.
 
-The initial workflow run verified the 19-migration fresh install and `prisma migrate status` successfully, then failed before upgrade migration execution because `git archive` could not resolve the deployed migration directory pathspec. The workflow was changed to enumerate the historical migration paths with `git ls-tree` and extract each file with `git show`. The corrected workflow must run and pass before Phase A can be marked complete.
+The initial workflow run verified the 19-migration fresh install and `prisma migrate status` successfully, then failed before upgrade migration execution because `git archive` could not resolve the deployed migration directory pathspec. A second attempt also failed during historical file extraction, before any upgrade migration was applied. The workflow now checks out the exact deployed commit into a separate `deployed-baseline/` worktree and copies its 15 migration files into the isolated upgrade database test. The corrected workflow must run and pass before Phase A can be marked complete.
 
 No migration file or database schema was changed by the workflow authoring steps. GitHub Actions databases are ephemeral service containers and are destroyed at job end.
