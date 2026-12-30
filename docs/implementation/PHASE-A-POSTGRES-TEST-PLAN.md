@@ -81,3 +81,6 @@ The combined schema diff continues to report only the AuditAction enum order dif
 ## Prisma shadow diff versus direct enum catalog check
 
 The disposable PostgreSQL catalog assertion passes in both fresh and upgraded databases: `LAB_CLINICAL_REVIEW_UPDATED` is present after `STORAGE_INTEGRATION_ERROR` and before `REFRESH_TOKEN_ROTATED`, and the complete enum order matches between both databases. Prisma's migration shadow-diff still emits an AuditAction enum rewrite despite that direct catalog verification. The workflow therefore excludes only the single AuditAction enum rewrite when comparing inherited drift SQL; it continues to compare every other generated schema difference exactly. The actual fresh/upgrade schema dump comparison remains a separate mandatory gate.
+
+
+The schema-drift normalization uses a Python multiline regex to remove exactly one generated AuditAction enum rewrite block from each diff before comparing the remaining SQL. It does not alter the source migrations or database; the direct enum catalog check remains mandatory.
