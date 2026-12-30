@@ -159,6 +159,7 @@ jobs:
       - name: Report Prisma migration-to-schema diff (diagnostic only)
         working-directory: backend
         env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_fresh?schema=public
           SHADOW_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_shadow?schema=public
         run: |
           set -euo pipefail
@@ -173,10 +174,22 @@ jobs:
           echo "Current migration-to-schema diff exit: $diff_exit"
           echo "Current migration-to-schema diff lines: $(wc -l < /tmp/current-schema-drift.sql)"
           if [ -s /tmp/current-schema-drift.sql ]; then
-            echo "INFO: diagnostic diff is non-empty; fresh/upgrade schema equality and full enum catalog checks remain the mandatory gates."
-            head -n 180 /tmp/current-schema-drift.sql
+            echo "INFO: full migration-to-schema SQL diff follows (diagnostic, not yet a gate)."
+            cat /tmp/current-schema-drift.sql
           else
             echo "PASS: Prisma reports no migration-to-schema diff."
+          fi
+          npx --no-install prisma db pull --print > /tmp/introspected-schema.prisma
+          set +e
+          diff -u ./prisma/schema.prisma /tmp/introspected-schema.prisma > /tmp/introspected-schema.diff
+          introspection_diff_exit=$?
+          set -e
+          echo "Introspected Prisma schema diff exit: $introspection_diff_exit"
+          echo "Introspected Prisma schema diff lines: $(wc -l < /tmp/introspected-schema.diff)"
+          if [ -s /tmp/introspected-schema.diff ]; then
+            head -n 260 /tmp/introspected-schema.diff
+          else
+            echo "PASS: Prisma introspection matches the checked-in schema."
           fi
 
       - name: Compare fresh-install and upgrade database schemas
