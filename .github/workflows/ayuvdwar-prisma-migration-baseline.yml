@@ -192,6 +192,17 @@ jobs:
             echo "PASS: Prisma introspection matches the checked-in schema."
           fi
 
+      - name: Upload schema reconciliation evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: ayuvdwar-phase-a-schema-evidence
+          path: |
+            /tmp/current-schema-drift.sql
+            /tmp/introspected-schema.prisma
+            /tmp/introspected-schema.diff
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Compare fresh-install and upgrade database schemas
         env:
           PGPASSWORD: postgres
