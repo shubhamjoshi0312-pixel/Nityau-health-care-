@@ -1,0 +1,18 @@
+# Phase A — Disposable PostgreSQL verification plan
+
+The workflow `.github/workflows/ayuvdwar-prisma-migration-baseline.yml` is deliberately scoped to the isolated GitHub Actions PostgreSQL 16 service container. It does not use Neon, Render, application credentials, or production secrets.
+
+The verification runs two independent paths:
+
+1. Fresh install: apply all 19 current staging migration files to a new empty database.
+2. Upgrade: extract the 15 migration SQL files from the previously verified deployed backend commit `e0898b7d2f97e87a536b34cf10e0708758dae5c7`, apply them to a separate empty database, restore the current 19-file migration directory, then apply the forward additions.
+
+Exit checks:
+- Both paths have exactly 19 successful Prisma migration records and no unfinished records.
+- Running `prisma migrate deploy` a second time makes no further changes.
+- `prisma migrate diff --from-migrations ... --to-schema-datamodel ... --exit-code` reports no schema drift.
+- Schema-only PostgreSQL dumps from fresh and upgrade databases are identical.
+
+The initial workflow run verified the 19-migration fresh install and `prisma migrate status` successfully, then failed before upgrade migration execution because `git archive` could not resolve the deployed migration directory pathspec. The workflow was changed to enumerate the historical migration paths with `git ls-tree` and extract each file with `git show`. The corrected workflow must run and pass before Phase A can be marked complete.
+
+No migration file or database schema was changed by the workflow authoring steps. GitHub Actions databases are ephemeral service containers and are destroyed at job end.
