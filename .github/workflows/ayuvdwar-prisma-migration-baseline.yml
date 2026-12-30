@@ -121,8 +121,8 @@ jobs:
             psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
-            IF (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 25 THEN
-              RAISE EXCEPTION 'Expected exactly 25 successful migrations in %', current_database();
+            IF (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 26 THEN
+              RAISE EXCEPTION 'Expected exactly 26 successful migrations in %', current_database();
             END IF;
             IF EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL) THEN
               RAISE EXCEPTION 'Unfinished migration exists in %', current_database();
@@ -216,10 +216,10 @@ jobs:
 
       - name: Report verification scope
         run: |
-          echo "PASS: Fresh install from the 25-migration current staging and clinical chain."
+          echo "PASS: Fresh install from the 26-migration current staging, clinical and security chain."
           echo "PASS: Upgrade from the previously deployed 15-migration baseline to current staging."
           echo "PASS: Migration deploy idempotency."
-          echo "PASS: 25 successful migration records in each disposable database."
+          echo "PASS: 26 successful migration records in each disposable database."
           echo "PASS: Prisma migration end state matches schema.prisma."
           echo "PASS: Fresh-install and upgrade database schemas are identical."
           echo "All PostgreSQL instances were ephemeral GitHub Actions service containers; no Neon or Render database was used."

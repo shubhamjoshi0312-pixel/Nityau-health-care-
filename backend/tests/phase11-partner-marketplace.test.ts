@@ -2650,6 +2650,54 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(ref1Req.status, 201);
     const refund1Id = ref1Req.body.data.id as string;
 
+    const samePayloadReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${booking1Id}/refunds`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'post-payout-refund-1',
+          requestedAmountPaise: 60_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Post-payout partial refund approved after quality review',
+        },
+      }
+    );
+    assert.equal(samePayloadReplay.status, 201);
+    assert.equal(samePayloadReplay.body.data.id, refund1Id);
+
+    const changedPayloadReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${booking1Id}/refunds`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'post-payout-refund-1',
+          requestedAmountPaise: 30_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Changed amount and reason on replay',
+        },
+      }
+    );
+    assert.equal(changedPayloadReplay.status, 409);
+
+    await assert.rejects(
+      () =>
+        marketplaceService.createRefundRequest(
+          { userId: setup.financeAdmin.id, role: UserRole.FINANCE_ADMIN },
+          booking1Id,
+          {
+            idempotencyKey: 'post-payout-refund-1',
+            requestedAmountPaise: 60_000,
+            allocationMode: RefundAllocationMode.PROPORTIONAL,
+            reason: 'Post-payout partial refund approved after quality review',
+          }
+        ),
+      /different refund request/i
+    );
+
     // A global idempotency key must not disclose another patient's refund request.
     const refundReplayAttacker = await seedPatientWithConsent('RefundReplayAttacker');
     const unauthorizedRefundReplay = await sendRequest(

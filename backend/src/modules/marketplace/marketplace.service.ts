@@ -107,6 +107,11 @@ const DUAL_CONTROL_RESERVE_TOPUP_THRESHOLD_PAISE = 10_000_000; // ₹1,00,000
 const UNRESPONSIVE_PATIENT_ESCALATION_MS = 48 * 60 * 60 * 1000; // 48 hours
 const DISPUTE_HOLD_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
 const BOOKING_PAYMENT_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
+
+function sanitizeRefundRequest<T extends { requestFingerprint?: string | null }>(refundRequest: T) {
+  const { requestFingerprint: _requestFingerprint, ...safeRefundRequest } = refundRequest;
+  return safeRefundRequest;
+}
 const COMPLETION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 const COMPLETION_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_OTP_FAILED_ATTEMPTS = 5;
@@ -3025,7 +3030,17 @@ export class MarketplaceService {
           ErrorCodes.CONFLICT
         );
       }
-      return existingByIdempotency;
+      if (
+        existingByIdempotency.requestedByUserId !== actor.userId ||
+        existingByIdempotency.requestFingerprint !== requestFingerprint
+      ) {
+        throw new AppError(
+          'Idempotency key is already associated with a different refund request',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      return sanitizeRefundRequest(existingByIdempotency);
     }
 
     let tracker = new LockOrderTracker();
@@ -4471,13 +4486,25 @@ export class MarketplaceService {
       createRefundRequestSchema,
       rawPayload
     );
+    const requestFingerprint = hashDeterministicSha256(
+      JSON.stringify({
+        version: 1,
+        bookingId,
+        requesterUserId: actor.userId,
+        requestedAmountPaise: input.requestedAmountPaise,
+        allocationMode: input.allocationMode,
+        explicitServiceGrossRefundPaise: input.explicitServiceGrossRefundPaise ?? null,
+        explicitHomeVisitGrossRefundPaise: input.explicitHomeVisitGrossRefundPaise ?? null,
+        reason: input.reason,
+      })
+    );
 
     const existingByIdempotency = await prisma.refundRequest.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
-      // Idempotency keys are global; never let a caller replay another patient's
-      // refund request or use a key against a different booking.
+      // Idempotency keys are global and bound to the original requester and
+      // the complete normalized request payload.
       if (existingByIdempotency.bookingId !== bookingId) {
         throw new AppError(
           'Idempotency key is already associated with a different booking',
@@ -4555,6 +4582,7 @@ export class MarketplaceService {
           data: {
             bookingId: booking.id,
             idempotencyKey: input.idempotencyKey,
+            requestFingerprint,
             requestedByUserId: actor.userId,
             allocationMode: input.allocationMode,
             requestedAmountPaise: input.requestedAmountPaise,
@@ -4589,9 +4617,26 @@ export class MarketplaceService {
         return refundReq;
       });
       this.recordLockTrace(tracker);
-      return created;
+      return sanitizeRefundRequest(created);
     } catch (err) {
       if (isPrismaUniqueConstraintError(err)) {
+        const racedIdempotency = await prisma.refundRequest.findUnique({
+          where: { idempotencyKey: input.idempotencyKey },
+        });
+        if (racedIdempotency) {
+          if (
+            racedIdempotency.bookingId === bookingId &&
+            racedIdempotency.requestedByUserId === actor.userId &&
+            racedIdempotency.requestFingerprint === requestFingerprint
+          ) {
+            return sanitizeRefundRequest(racedIdempotency);
+          }
+          throw new AppError(
+            'Idempotency key is already associated with a different refund request',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
         throw new AppError('An active pending refund request already exists for this booking', 409, ErrorCodes.CONFLICT);
       }
       throw err;
@@ -5157,9 +5202,10 @@ export class MarketplaceService {
     });
 
     this.recordLockTrace(tracker);
+    const safeRefundRequest = sanitizeRefundRequest(result.refundRequest);
     return {
-      ...result.refundRequest,
-      refundRequest: result.refundRequest,
+      ...safeRefundRequest,
+      refundRequest: safeRefundRequest,
       booking: this.sanitizeBooking(result.booking, { viewerRole: adminActor.role }),
       recoveryLedger: result.recoveryLedger,
     };
@@ -6391,7 +6437,7 @@ export class MarketplaceService {
             }
           : null,
         latestPayment: payments[0] ?? null,
-        latestRefund: refunds[0] ?? null,
+        latestRefund: refunds[0] ? sanitizeRefundRequest(refunds[0]) : null,
         latestDispute: disputes[0]
           ? {
               id: disputes[0].id,
@@ -6662,7 +6708,7 @@ export class MarketplaceService {
         })
       ),
       payments: rawPayments,
-      refunds: rawRefunds,
+      refunds: rawRefunds.map((refund: Record<string, any>) => sanitizeRefundRequest(refund)),
       settlements: rawSettlements,
       payoutRequests: rawPayoutRequests,
       recoveries: rawRecoveries,

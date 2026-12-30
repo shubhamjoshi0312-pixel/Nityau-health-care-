@@ -1114,6 +1114,7 @@ model RefundRequest {
   bookingId                   String
   booking                     MarketplaceBooking            @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   idempotencyKey              String                        @unique
+  requestFingerprint          String?                       @db.VarChar(64)
   requestedByUserId           String
   requestedByUser             User                          @relation("RefundRequestedByUser", fields: [requestedByUserId], references: [id], onDelete: Restrict)
   approvedByAdminUserId       String?
