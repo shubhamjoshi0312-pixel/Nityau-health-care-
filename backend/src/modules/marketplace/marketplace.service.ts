@@ -3247,7 +3247,7 @@ export class MarketplaceService {
         await auditService.record(
           {
             actorId: adminActor.userId,
-            action: AuditAction.MARKETPLACE_PAYMENT_FAILED,
+            action: AuditAction.MARKETPLACE_PAYMENT_REJECTED,
             resourceType: 'PaymentLedgerEntry',
             resourceId: entry.id,
             details: {
@@ -3557,7 +3557,7 @@ export class MarketplaceService {
             action:
               payload.eventType === 'PAYMENT_CAPTURED'
                 ? AuditAction.MARKETPLACE_PAYMENT_VERIFIED
-                : AuditAction.MARKETPLACE_PAYMENT_FAILED,
+                : AuditAction.MARKETPLACE_PAYMENT_REJECTED,
             resourceType: 'PaymentWebhookEventReceipt',
             resourceId: receipt.id,
             details: {
@@ -5143,7 +5143,7 @@ export class MarketplaceService {
               await auditService.record(
                 {
                   actorId: adminActor.userId,
-                  action: AuditAction.MARKETPLACE_RECOVERY_RECORDED,
+                  action: AuditAction.MARKETPLACE_PARTNER_RECOVERY_RECORDED,
                   resourceType: 'PartnerRecoveryLedger',
                   resourceId: createdRecovery.id,
                   details: {
