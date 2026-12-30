@@ -1,0 +1,148 @@
+name: AYUVDWAR Prisma Migration Baseline
+
+on:
+  push:
+    branches:
+      - implementation/ayuvdwar-phase-a-baseline
+    paths:
+      - 'backend/prisma/**'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
+      - '.github/workflows/ayuvdwar-prisma-migration-baseline.yml'
+      - 'docs/implementation/PHASE-A-MIGRATION-**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ayuvdwar-prisma-migration-baseline
+  cancel-in-progress: true
+
+jobs:
+  verify-migration-baseline:
+    name: Fresh install and deployed-schema upgrade on disposable PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ayuvdwar_ci_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ayuvdwar_ci_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - name: Checkout full history for deployed migration baseline
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: backend
+        run: npm ci --include=dev
+
+      - name: Create isolated disposable databases
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          pg_isready -h 127.0.0.1 -p 5432 -U postgres -d ayuvdwar_ci_admin
+          createdb -h 127.0.0.1 -p 5432 -U postgres ayuvdwar_fresh
+          createdb -h 127.0.0.1 -p 5432 -U postgres ayuvdwar_upgrade
+          createdb -h 127.0.0.1 -p 5432 -U postgres ayuvdwar_shadow
+          psql -h 127.0.0.1 -p 5432 -U postgres -d ayuvdwar_ci_admin -v ON_ERROR_STOP=1 -c "SELECT current_database(), version();"
+
+      - name: Fresh install — apply all current staging migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_fresh?schema=public
+        run: |
+          set -euo pipefail
+          npx --no-install prisma validate --schema ./prisma/schema.prisma
+          npm run migrate:deploy
+          npm run migrate:status
+          npm run db:generate
+
+      - name: Upgrade simulation — apply the previously deployed 15-file migration baseline
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_upgrade?schema=public
+        run: |
+          set -euo pipefail
+          DEPLOYED_BASELINE=e0898b7d2f97e87a536b34cf10e0708758dae5c7
+          git cat-file -e "${DEPLOYED_BASELINE}^{commit}"
+          mkdir -p /tmp/ayuvdwar-deployed-baseline
+          git archive "${DEPLOYED_BASELINE}" backend/prisma/migrations | tar -x -C /tmp/ayuvdwar-deployed-baseline
+          test "$(find /tmp/ayuvdwar-deployed-baseline/backend/prisma/migrations -mindepth 2 -maxdepth 2 -name migration.sql | wc -l | tr -d ' ')" = "15"
+          mv ./prisma/migrations /tmp/ayuvdwar-current-migrations
+          mkdir -p ./prisma/migrations
+          cp -a /tmp/ayuvdwar-deployed-baseline/backend/prisma/migrations/. ./prisma/migrations/
+          npx --no-install prisma migrate deploy --schema ./prisma/schema.prisma
+          npx --no-install prisma migrate status --schema ./prisma/schema.prisma
+          rm -rf ./prisma/migrations
+          mv /tmp/ayuvdwar-current-migrations ./prisma/migrations
+
+      - name: Upgrade simulation — apply current staging forward migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_upgrade?schema=public
+        run: |
+          set -euo pipefail
+          npm run migrate:deploy
+          npm run migrate:status
+          npm run migrate:deploy
+
+      - name: Verify migration ledger counts and completed state
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          for db in ayuvdwar_fresh ayuvdwar_upgrade; do
+            psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT count(*) FROM \"_prisma_migrations\" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 19 THEN RAISE EXCEPTION 'Expected exactly 19 successful migrations in %', current_database(); END IF; IF EXISTS (SELECT 1 FROM \"_prisma_migrations\" WHERE finished_at IS NULL AND rolled_back_at IS NULL) THEN RAISE EXCEPTION 'Unfinished migration exists in %', current_database(); END IF; END \$\$;"
+          done
+
+      - name: Compare Prisma migration end state with checked-in schema
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_fresh?schema=public
+          SHADOW_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_shadow?schema=public
+        run: |
+          set -euo pipefail
+          npx --no-install prisma migrate diff \
+            --from-migrations ./prisma/migrations \
+            --to-schema-datamodel ./prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --exit-code
+
+      - name: Compare fresh-install and upgrade database schemas
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          pg_dump -h 127.0.0.1 -p 5432 -U postgres -d ayuvdwar_fresh --schema-only --no-owner --no-privileges > /tmp/fresh-schema.sql
+          pg_dump -h 127.0.0.1 -p 5432 -U postgres -d ayuvdwar_upgrade --schema-only --no-owner --no-privileges > /tmp/upgrade-schema.sql
+          diff -u /tmp/fresh-schema.sql /tmp/upgrade-schema.sql
+
+      - name: Report verification scope
+        run: |
+          echo "PASS: Fresh install from the 19-migration current staging chain."
+          echo "PASS: Upgrade from the previously deployed 15-migration baseline to current staging."
+          echo "PASS: Migration deploy idempotency."
+          echo "PASS: 19 successful migration records in each disposable database."
+          echo "PASS: Prisma migration end state matches schema.prisma."
+          echo "PASS: Fresh-install and upgrade database schemas are identical."
+          echo "All PostgreSQL instances were ephemeral GitHub Actions service containers; no Neon or Render database was used."
