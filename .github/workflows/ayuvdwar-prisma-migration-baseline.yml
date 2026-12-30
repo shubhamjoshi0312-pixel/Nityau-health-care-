@@ -184,7 +184,7 @@ jobs:
           ]:
               content = open(source, encoding="utf-8").read()
               normalized, count = re.subn(
-                  r'-- AlterEnum\\nBEGIN;\\nCREATE TYPE "AuditAction_new".*?COMMIT;\\n',
+                  r'-- AlterEnum\nBEGIN;\nCREATE TYPE "AuditAction_new".*?COMMIT;\n',
                   "",
                   content,
                   count=1,
