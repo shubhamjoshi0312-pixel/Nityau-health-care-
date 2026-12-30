@@ -76,3 +76,8 @@ The unshipped clinical migration `20261214000000_lab_clinical_specimen_review` n
 ## Enum-order verification in disposable databases
 
 The combined schema diff continues to report only the AuditAction enum order difference. The workflow now directly queries PostgreSQL's `pg_enum.enumsortorder` in both the fresh and upgraded databases and asserts the clinical review action is between STORAGE_INTEGRATION_ERROR and REFRESH_TOKEN_ROTATED. This distinguishes an actual database order mismatch from a Prisma shadow-diff representation issue. The run must pass this direct catalog check and the normalized schema-dump comparison.
+
+
+## Prisma shadow diff versus direct enum catalog check
+
+The disposable PostgreSQL catalog assertion passes in both fresh and upgraded databases: `LAB_CLINICAL_REVIEW_UPDATED` is present after `STORAGE_INTEGRATION_ERROR` and before `REFRESH_TOKEN_ROTATED`, and the complete enum order matches between both databases. Prisma's migration shadow-diff still emits an AuditAction enum rewrite despite that direct catalog verification. The workflow therefore excludes only the single AuditAction enum rewrite when comparing inherited drift SQL; it continues to compare every other generated schema difference exactly. The actual fresh/upgrade schema dump comparison remains a separate mandatory gate.
