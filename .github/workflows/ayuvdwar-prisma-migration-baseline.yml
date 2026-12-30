@@ -137,23 +137,15 @@ jobs:
         run: |
           set -euo pipefail
           for db in ayuvdwar_fresh ayuvdwar_upgrade; do
-            psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT enumlabel FROM pg_enum WHERE enumtypid = '\\"AuditAction\\"'::regtype ORDER BY enumsortorder" > "/tmp/$db-audit-action-order.txt"
+            psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'AuditAction' ORDER BY e.enumsortorder" > "/tmp/$db-audit-action-order.txt"
             echo "$db AuditAction order:"
             cat "/tmp/$db-audit-action-order.txt"
-            psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
-          DECLARE storage_pos REAL; clinical_pos REAL; refresh_pos REAL;
-          BEGIN
-            SELECT enumsortorder INTO storage_pos FROM pg_enum WHERE enumtypid = '"AuditAction"'::regtype AND enumlabel = 'STORAGE_INTEGRATION_ERROR';
-            SELECT enumsortorder INTO clinical_pos FROM pg_enum WHERE enumtypid = '"AuditAction"'::regtype AND enumlabel = 'LAB_CLINICAL_REVIEW_UPDATED';
-            SELECT enumsortorder INTO refresh_pos FROM pg_enum WHERE enumtypid = '"AuditAction"'::regtype AND enumlabel = 'REFRESH_TOKEN_ROTATED';
-            IF NOT (storage_pos < clinical_pos AND clinical_pos < refresh_pos) THEN
-              RAISE EXCEPTION 'AuditAction enum order is not canonical in %', current_database();
-            END IF;
-          END $;
-          SQL
+            order_check=$(psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT CASE WHEN (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='STORAGE_INTEGRATION_ERROR') < (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='LAB_CLINICAL_REVIEW_UPDATED') AND (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='LAB_CLINICAL_REVIEW_UPDATED') < (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='REFRESH_TOKEN_ROTATED') THEN 'OK' ELSE 'FAIL' END")
+            test "$order_check" = "OK"
           done
-          diff -u /tmp/ayuvdwar_fresh-audit-action-order.txt /tmp/ayuvdwar_upgrade-audit-action-order.txt      - name: Compare current schema drift with the previously deployed baseline (diagnostic only)
+          diff -u /tmp/ayuvdwar_fresh-audit-action-order.txt /tmp/ayuvdwar_upgrade-audit-action-order.txt
+
+      - name: Compare current schema drift with the previously deployed baseline (diagnostic only)
         working-directory: backend
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_fresh?schema=public
