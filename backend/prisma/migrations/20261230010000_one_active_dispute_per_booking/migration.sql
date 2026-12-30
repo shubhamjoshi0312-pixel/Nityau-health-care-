@@ -15,5 +15,3 @@ CREATE UNIQUE INDEX "ServiceDisputeTicket_one_active_per_booking_key"
   ON "ServiceDisputeTicket" ("bookingId")
   WHERE "status" IN ('OPEN', 'UNDER_ADMIN_REVIEW');
 
-ALTER TYPE "AuditAction"
-  ADD VALUE IF NOT EXISTS 'MARKETPLACE_DISPUTE_RESOLVED';

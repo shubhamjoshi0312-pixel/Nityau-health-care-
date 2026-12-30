@@ -121,8 +121,8 @@ jobs:
             psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
-            IF (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 27 THEN
-              RAISE EXCEPTION 'Expected exactly 27 successful migrations in %', current_database();
+            IF (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 28 THEN
+              RAISE EXCEPTION 'Expected exactly 28 successful migrations in %', current_database();
             END IF;
             IF EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL) THEN
               RAISE EXCEPTION 'Unfinished migration exists in %', current_database();
@@ -131,7 +131,7 @@ jobs:
           SQL
           done
 
-      - name: Verify AuditAction enum order in fresh and upgraded databases
+      - name: Verify schema enum order and active-dispute index in fresh and upgraded databases
         env:
           PGPASSWORD: postgres
         run: |
@@ -140,11 +140,20 @@ jobs:
             psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'AuditAction' ORDER BY e.enumsortorder" > "/tmp/$db-audit-action-order.txt"
             echo "$db AuditAction order:"
             cat "/tmp/$db-audit-action-order.txt"
-            order_check=$(psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT CASE WHEN (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='STORAGE_INTEGRATION_ERROR') < (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='LAB_CLINICAL_REVIEW_UPDATED') AND (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='LAB_CLINICAL_REVIEW_UPDATED') < (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='REFRESH_TOKEN_ROTATED')
-            AND (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='REFRESH_TOKEN_FAMILY_REVOKED') < (SELECT e.enumsortorder FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='AuditAction' AND e.enumlabel='MARKETPLACE_DISPUTE_RESOLVED') THEN 'OK' ELSE 'FAIL' END")
-            test "$order_check" = "OK"
+            index_check=$(psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='ServiceDisputeTicket_one_active_per_booking_key') THEN 'OK' ELSE 'FAIL' END")
+            test "$index_check" = "OK"
           done
-          diff -u /tmp/ayuvdwar_fresh-audit-action-order.txt /tmp/ayuvdwar_upgrade-audit-action-order.txt
+          python3 - <<'PY'
+          import re
+          schema = open("prisma/schema.prisma", encoding="utf-8").read()
+          match = re.search(r"enum AuditAction\\s*\\{([^}]*)\\}", schema, re.S)
+          if not match:
+              raise SystemExit("AuditAction enum not found in Prisma schema")
+          expected = [line.strip() for line in match.group(1).splitlines() if line.strip()]
+          open("/tmp/schema-audit-action-order.txt", "w", encoding="utf-8").write("\\n".join(expected) + "\\n")
+          PY
+          diff -u /tmp/schema-audit-action-order.txt /tmp/ayuvdwar_fresh-audit-action-order.txt
+          diff -u /tmp/schema-audit-action-order.txt /tmp/ayuvdwar_upgrade-audit-action-order.txt
 
       - name: Compare current schema drift with the previously deployed baseline (diagnostic only)
         working-directory: backend
@@ -217,10 +226,10 @@ jobs:
 
       - name: Report verification scope
         run: |
-          echo "PASS: Fresh install from the 27-migration current staging, clinical and security chain."
+          echo "PASS: Fresh install from the 28-migration current staging, clinical and security chain."
           echo "PASS: Upgrade from the previously deployed 15-migration baseline to current staging."
           echo "PASS: Migration deploy idempotency."
-          echo "PASS: 27 successful migration records in each disposable database."
+          echo "PASS: 28 successful migration records in each disposable database."
           echo "PASS: Prisma migration end state matches schema.prisma."
           echo "PASS: Fresh-install and upgrade database schemas are identical."
           echo "All PostgreSQL instances were ephemeral GitHub Actions service containers; no Neon or Render database was used."
