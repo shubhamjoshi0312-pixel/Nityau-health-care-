@@ -132,6 +132,7 @@ jobs:
           done
 
       - name: Verify schema enum order and active-dispute index in fresh and upgraded databases
+        working-directory: backend
         env:
           PGPASSWORD: postgres
         run: |
@@ -146,11 +147,11 @@ jobs:
           python3 - <<'PY'
           import re
           schema = open("prisma/schema.prisma", encoding="utf-8").read()
-          match = re.search(r"enum AuditAction\\s*\\{([^}]*)\\}", schema, re.S)
+          match = re.search(r"enum AuditAction\s*\{([^}]*)\}", schema, re.S)
           if not match:
               raise SystemExit("AuditAction enum not found in Prisma schema")
           expected = [line.strip() for line in match.group(1).splitlines() if line.strip()]
-          open("/tmp/schema-audit-action-order.txt", "w", encoding="utf-8").write("\\n".join(expected) + "\\n")
+          open("/tmp/schema-audit-action-order.txt", "w", encoding="utf-8").write("\n".join(expected) + "\n")
           PY
           diff -u /tmp/schema-audit-action-order.txt /tmp/ayuvdwar_fresh-audit-action-order.txt
           diff -u /tmp/schema-audit-action-order.txt /tmp/ayuvdwar_upgrade-audit-action-order.txt
