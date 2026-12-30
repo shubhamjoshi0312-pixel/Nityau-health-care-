@@ -64,3 +64,10 @@ The first combined 25-migration run passed Prisma schema validation, fresh insta
 2. PostgreSQL truncates the long clinical notification index name to 63 characters. The Prisma index now explicitly maps to that exact persisted name.
 
 These are schema metadata alignment corrections only; no migration SQL was changed. The 25-migration disposable verification is rerun after this change.
+
+
+## Forward-compatible AuditAction enum ordering
+
+The deployed 15-migration baseline already contains the refresh-token AuditAction variants, even though the clinical migration is named with an earlier timestamp. A plain `ADD VALUE` would append the clinical value after refresh variants during an upgrade, while a fresh install would execute it before them. That can make enum ordering differ between fresh and upgraded databases.
+
+The unshipped clinical migration `20261214000000_lab_clinical_specimen_review` now adds `LAB_CLINICAL_REVIEW_UPDATED` explicitly `AFTER 'STORAGE_INTEGRATION_ERROR'`. This preserves the intended enum order in both paths, independent of migration application history. This is a not-yet-applied migration on the isolated implementation branch; no applied migration was edited.
