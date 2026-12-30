@@ -71,3 +71,8 @@ These are schema metadata alignment corrections only; no migration SQL was chang
 The deployed 15-migration baseline already contains the refresh-token AuditAction variants, even though the clinical migration is named with an earlier timestamp. A plain `ADD VALUE` would append the clinical value after refresh variants during an upgrade, while a fresh install would execute it before them. That can make enum ordering differ between fresh and upgraded databases.
 
 The unshipped clinical migration `20261214000000_lab_clinical_specimen_review` now adds `LAB_CLINICAL_REVIEW_UPDATED` explicitly `AFTER 'STORAGE_INTEGRATION_ERROR'`. This preserves the intended enum order in both paths, independent of migration application history. This is a not-yet-applied migration on the isolated implementation branch; no applied migration was edited.
+
+
+## Enum-order verification in disposable databases
+
+The combined schema diff continues to report only the AuditAction enum order difference. The workflow now directly queries PostgreSQL's `pg_enum.enumsortorder` in both the fresh and upgraded databases and asserts the clinical review action is between STORAGE_INTEGRATION_ERROR and REFRESH_TOKEN_ROTATED. This distinguishes an actual database order mismatch from a Prisma shadow-diff representation issue. The run must pass this direct catalog check and the normalized schema-dump comparison.
