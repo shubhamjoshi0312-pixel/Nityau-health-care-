@@ -176,7 +176,10 @@ jobs:
           set -euo pipefail
           pg_dump -h 127.0.0.1 -p 5432 -U postgres -d ayuvdwar_fresh --schema-only --no-owner --no-privileges > /tmp/fresh-schema.sql
           pg_dump -h 127.0.0.1 -p 5432 -U postgres -d ayuvdwar_upgrade --schema-only --no-owner --no-privileges > /tmp/upgrade-schema.sql
-          diff -u /tmp/fresh-schema.sql /tmp/upgrade-schema.sql
+          # PostgreSQL 18 pg_dump emits a random per-dump restrict token; remove only those non-schema lines before comparing.
+          sed -E '/^\\restrict /d; /^\\unrestrict /d' /tmp/fresh-schema.sql > /tmp/fresh-schema-normalized.sql
+          sed -E '/^\\restrict /d; /^\\unrestrict /d' /tmp/upgrade-schema.sql > /tmp/upgrade-schema-normalized.sql
+          diff -u /tmp/fresh-schema-normalized.sql /tmp/upgrade-schema-normalized.sql
 
       - name: Report verification scope
         run: |
