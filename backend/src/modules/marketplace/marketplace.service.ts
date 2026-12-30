@@ -6642,6 +6642,9 @@ export class MarketplaceService {
         role: adminActor.role,
         canVerifyPartnersAndServices,
         canManageFinance,
+        canViewClinicalDetails:
+          adminActor.role !== UserRole.FINANCE_ADMIN &&
+          adminActor.role !== UserRole.SUPPORT_ADMIN,
         canResolveDisputes:
           canVerifyPartnersAndServices || adminActor.role === UserRole.SUPPORT_ADMIN,
       },
