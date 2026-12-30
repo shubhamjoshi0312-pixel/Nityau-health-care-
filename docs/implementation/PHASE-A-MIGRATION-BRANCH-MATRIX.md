@@ -76,3 +76,37 @@ Next evidence required:
 
 ## Verification limitations
 This round inspected GitHub branch heads, recursive Git trees and migration file identities only. It did not read secret values, access the database, run Prisma CLI, execute tests or modify any existing migration.
+ 
+## Live staging checksum reconciliation — completed
+
+A read-only query was run against the identified Neon staging branch `nityaayu-staging-active` (`br-weathered-smoke-azh1oh6h`), database `neondb`. The query selected only migration name, checksum, finished/rolled-back flags and start timestamp from `public."_prisma_migrations"`; no application records or secret values were selected.
+
+Observed ledger state:
+- 21 total migration attempts.
+- 19 successful rows (`finished_at IS NOT NULL`).
+- 2 rolled-back attempts.
+- 0 unfinished attempts.
+- 0 unresolved failed attempts.
+
+The SHA-256 of every one of the 19 current staging-branch migration SQL files was independently computed from the fetched file content and matched the checksum of the corresponding successful live migration row: **19/19 exact matches**.
+
+This includes the four later staging migrations:
+- `20261208000000_medical_records_and_google_drive_storage`
+- `20261208010000_google_drive_oauth_one_time_state`
+- `20261212000000_staff_availability_service_pincode`
+- `20261218000000_patient_notification_inbox`
+
+The `20261119000000_cp45_partner_service_marketplace` migration has two historical rolled-back attempts with checksums `9982f1cbec1e6d5f62c34151c37253926deb464233e7117a17fe4a8bb1821e32` and `695ea29a6ea91ae16d68674ef30bbbf0713bea648aa8baf9676bd540f0670c61`; the successful attempt checksum is `d110ae3381f27d5eb81777b9b9fb87ada3176491f08c3e8dd6cb81f6967ea31a`, which matches the current staging source file.
+
+The successful source-to-live mapping is therefore verified by exact checksum, not inferred from names alone. This proves the current staging source tree is consistent with the successful live migration ledger. It does not make the divergent clinical branch safe to merge, and it does not prove a fresh-install or upgrade chain passes on a disposable database.
+
+## Updated Phase A status
+
+- Live staging successful migration mapping: **PASS (19/19)**.
+- Live staging migration ledger state: **PASS (19 successful, 2 rolled back, 0 unfinished)**.
+- Clinical branch migration-history reconciliation: **BLOCKED** (different names and different same-name SQL content).
+- Disposable PostgreSQL fresh-install test: **NOT RUN**.
+- Disposable PostgreSQL upgrade test: **NOT RUN**.
+- Schema-to-Prisma model parity test: **NOT RUN**.
+
+No migration command, schema write, migration edit, deploy, merge or production action was performed.
