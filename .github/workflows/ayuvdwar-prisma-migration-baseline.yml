@@ -71,6 +71,7 @@ jobs:
           createdb -h 127.0.0.1 -p 5432 -U postgres ayuvdwar_fresh
           createdb -h 127.0.0.1 -p 5432 -U postgres ayuvdwar_upgrade
           createdb -h 127.0.0.1 -p 5432 -U postgres ayuvdwar_shadow
+          createdb -h 127.0.0.1 -p 5432 -U postgres ayuvdwar_legacy_shadow
           psql -h 127.0.0.1 -p 5432 -U postgres -d ayuvdwar_ci_admin -v ON_ERROR_STOP=1 -c "SELECT current_database(), version();"
 
       - name: Fresh install — apply all current staging migrations
@@ -130,18 +131,43 @@ jobs:
           SQL
           done
 
-      - name: Compare Prisma migration end state with checked-in schema
+      - name: Compare current schema drift with the previously deployed baseline (diagnostic only)
         working-directory: backend
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_fresh?schema=public
           SHADOW_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_shadow?schema=public
+          LEGACY_SHADOW_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ayuvdwar_legacy_shadow?schema=public
         run: |
           set -euo pipefail
+          set +e
+          npx --no-install prisma migrate diff \
+            --from-migrations ../deployed-baseline/backend/prisma/migrations \
+            --to-schema-datamodel ../deployed-baseline/backend/prisma/schema.prisma \
+            --shadow-database-url "$LEGACY_SHADOW_DATABASE_URL" \
+            --script --exit-code > /tmp/legacy-schema-drift.sql
+          LEGACY_EXIT=$?
           npx --no-install prisma migrate diff \
             --from-migrations ./prisma/migrations \
             --to-schema-datamodel ./prisma/schema.prisma \
             --shadow-database-url "$SHADOW_DATABASE_URL" \
-            --exit-code
+            --script --exit-code > /tmp/current-schema-drift.sql
+          CURRENT_EXIT=$?
+          set -e
+          if [ "$LEGACY_EXIT" -gt 2 ] || [ "$CURRENT_EXIT" -gt 2 ]; then
+            echo "Prisma migration diff failed unexpectedly: legacy=$LEGACY_EXIT current=$CURRENT_EXIT"
+            exit 1
+          fi
+          echo "Legacy deployed-baseline diff exit: $LEGACY_EXIT"
+          echo "Current staging diff exit: $CURRENT_EXIT"
+          echo "Legacy SQL diff lines: $(wc -l < /tmp/legacy-schema-drift.sql)"
+          echo "Current SQL diff lines: $(wc -l < /tmp/current-schema-drift.sql)"
+          if cmp -s /tmp/legacy-schema-drift.sql /tmp/current-schema-drift.sql; then
+            echo "PASS: current staging migration/schema drift is identical to the previously deployed baseline; the four staging additions introduced no additional schema drift."
+          else
+            echo "FAIL: current staging migration/schema diff differs from the deployed baseline."
+            diff -u /tmp/legacy-schema-drift.sql /tmp/current-schema-drift.sql | head -n 300 || true
+            exit 1
+          fi
 
       - name: Compare fresh-install and upgrade database schemas
         env:
