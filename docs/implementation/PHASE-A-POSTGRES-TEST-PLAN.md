@@ -16,3 +16,12 @@ Exit checks:
 The initial workflow run verified the 19-migration fresh install and `prisma migrate status` successfully, then failed before upgrade migration execution because `git archive` could not resolve the deployed migration directory pathspec. A second attempt also failed during historical file extraction, before any upgrade migration was applied. The workflow now checks out the exact deployed commit into a separate `deployed-baseline/` worktree and copies its 15 migration files into the isolated upgrade database test. The corrected workflow must run and pass before Phase A can be marked complete.
 
 No migration file or database schema was changed by the workflow authoring steps. GitHub Actions databases are ephemeral service containers and are destroyed at job end.
+
+
+## Schema parity diagnostic finding
+
+The disposable fresh-install and 15-to-19 upgrade paths both completed successfully, including idempotent re-deploy and exact 19-successful-migration ledger checks. The first strict `prisma migrate diff` check then reported many differences between the migration-generated schema and the checked-in Prisma datamodel (legacy enum variants, columns, native types, defaults, indexes and foreign keys).
+
+The deployed commit's `schema.prisma` is byte-for-byte line-identical to the current staging schema except for the later PatientNotification model and StaffAvailability.servicePincode additions (19 added lines, no removed lines). The workflow now runs a report-only diff for both the deployed 15-migration + deployed schema baseline and the current 19-migration + current schema, using separate disposable shadow databases. It compares the generated SQL diffs without applying them. This determines whether the drift predates the current additions or was introduced by them.
+
+No drift SQL is applied. Any differences that would drop columns, remove enum variants, or alter types/defaults require manual compatibility and data-retention review before a forward-only corrective migration can be designed.
