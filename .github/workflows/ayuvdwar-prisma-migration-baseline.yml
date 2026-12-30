@@ -197,6 +197,7 @@ jobs:
         with:
           name: ayuvdwar-phase-a-schema-evidence
           path: |
+            backend/prisma/schema.prisma
             /tmp/current-schema-drift.sql
             /tmp/introspected-schema.prisma
             /tmp/introspected-schema.diff
