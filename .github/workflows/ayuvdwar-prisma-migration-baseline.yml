@@ -86,11 +86,16 @@ jobs:
           DEPLOYED_BASELINE=e0898b7d2f97e87a536b34cf10e0708758dae5c7
           git cat-file -e "${DEPLOYED_BASELINE}^{commit}"
           mkdir -p /tmp/ayuvdwar-deployed-baseline
-          git archive "${DEPLOYED_BASELINE}" backend/prisma/migrations | tar -x -C /tmp/ayuvdwar-deployed-baseline
-          test "$(find /tmp/ayuvdwar-deployed-baseline/backend/prisma/migrations -mindepth 2 -maxdepth 2 -name migration.sql | wc -l | tr -d ' ')" = "15"
+          mapfile -t LEGACY_MIGRATIONS < <(git ls-tree -r --name-only "${DEPLOYED_BASELINE}" | grep '^backend/prisma/migrations/[^/]*/migration.sql$')
+          test "${#LEGACY_MIGRATIONS[@]}" = "15"
           mv ./prisma/migrations /tmp/ayuvdwar-current-migrations
           mkdir -p ./prisma/migrations
-          cp -a /tmp/ayuvdwar-deployed-baseline/backend/prisma/migrations/. ./prisma/migrations/
+          for path in "${LEGACY_MIGRATIONS[@]}"; do
+            relative_path="${path#backend/prisma/migrations/}"
+            mkdir -p "./prisma/migrations/$(dirname "$relative_path")"
+            git show "${DEPLOYED_BASELINE}:${path}" > "./prisma/migrations/${relative_path}"
+          done
+          git show "${DEPLOYED_BASELINE}:backend/prisma/migrations/migration_lock.toml" > ./prisma/migrations/migration_lock.toml
           npx --no-install prisma migrate deploy --schema ./prisma/schema.prisma
           npx --no-install prisma migrate status --schema ./prisma/schema.prisma
           rm -rf ./prisma/migrations
