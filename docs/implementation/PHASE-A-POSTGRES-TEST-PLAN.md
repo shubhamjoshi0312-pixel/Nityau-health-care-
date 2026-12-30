@@ -84,3 +84,23 @@ The disposable PostgreSQL catalog assertion passes in both fresh and upgraded da
 
 
 The schema-drift normalization uses a Python multiline regex to remove exactly one generated AuditAction enum rewrite block from each diff before comparing the remaining SQL. It does not alter the source migrations or database; the direct enum catalog check remains mandatory.
+
+
+## Final combined 25-migration verification
+
+**PASS — GitHub Actions run #52765660062**  
+https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52765660062
+
+- Prisma schema validation and client generation: PASS.
+- Fresh PostgreSQL 16 install of 25 migrations: PASS.
+- Upgrade from deployed commit e0898b7 (15 migrations) to 25 migrations: PASS.
+- Repeated deploy idempotency: PASS.
+- Exactly 25 successful migration records in each disposable database; no unfinished rows: PASS.
+- AuditAction enum catalog order in fresh and upgrade DBs: PASS.
+- Legacy-vs-current schema drift, excluding the single Prisma shadow-diff AuditAction rewrite that is directly verified via pg_enum: PASS.
+- Normalized fresh-install and upgrade schema dumps: identical.
+- All PostgreSQL instances were ephemeral GitHub Actions service containers.
+
+The implementation branch HEAD at time of verification: `1dd98c3eb1fd2b4cd31615413ccd4edd6221d9d9`. The documentation update that follows does not change application code or migration SQL.
+
+Phase A source migration baseline and disposable fresh/upgrade gates are satisfied. The inherited 393-line Prisma schema drift is not destructively cleaned up; it predates this work and remains documented as a legacy compatibility concern. No migration, deploy, merge, production setting change or live database write occurred.

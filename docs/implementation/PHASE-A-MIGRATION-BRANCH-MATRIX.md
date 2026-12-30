@@ -110,3 +110,29 @@ The successful source-to-live mapping is therefore verified by exact checksum, n
 - Schema-to-Prisma model parity test: **NOT RUN**.
 
 No migration command, schema write, migration edit, deploy, merge or production action was performed.
+
+
+## Reconciliation resolution — 25-migration candidate verified
+
+The clinical branch was not merged wholesale. Six additive migrations were selectively ported onto the staging baseline:
+- 20261213000000_lab_dual_fulfillment
+- 20261214000000_lab_clinical_specimen_review
+- 20261215000000_clinician_prescription_approval
+- 20261216000000_consultation_consent_grant_snapshot
+- 20261217000000_video_consultation_call_lock
+- 20261218000000_video_call_lifecycle
+
+The clinical branch's 20261209000000_lab_sample_tracking_and_storage_health was not copied because its SQL is identical to staging's already-applied 20261210010000_lab_sample_tracking_and_storage_health. Clinical 080000/080100 DDL was not copied because staging already creates those objects through its historical medical-records migration and keeps the two later names as empty compatibility migrations. Staging-specific partner credential, refresh-token, service-pincode, encrypted lab-sample and patient-inbox work was preserved.
+
+The combined branch has exactly 25 SQL migrations. Its Prisma schema is the staging schema with only the required clinical additions merged; the clinical branch schema was not copied wholesale.
+
+**Disposable CI run PASS:** [Run #52765660062](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52765660062)
+- Fresh install: 25/25 migrations.
+- Upgrade: deployed 15-migration baseline to current 25-migration chain.
+- Repeated deploy: no pending migrations.
+- Both ledgers: exactly 25 successful, no unfinished.
+- AuditAction enum order verified directly in PostgreSQL in both paths.
+- Non-AuditAction schema drift matches deployed baseline.
+- Normalized fresh-install and upgrade schema dumps identical.
+
+No live Neon or Render database was migrated. No existing migration already applied to live staging was modified. Phase A's source-chain and disposable database verification exit gates are satisfied; the combined branch remains unmerged and undeployed.
