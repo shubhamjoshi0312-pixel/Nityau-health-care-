@@ -3030,17 +3030,7 @@ export class MarketplaceService {
           ErrorCodes.CONFLICT
         );
       }
-      if (
-        existingByIdempotency.requestedByUserId !== actor.userId ||
-        existingByIdempotency.requestFingerprint !== requestFingerprint
-      ) {
-        throw new AppError(
-          'Idempotency key is already associated with a different refund request',
-          409,
-          ErrorCodes.CONFLICT
-        );
-      }
-      return sanitizeRefundRequest(existingByIdempotency);
+      return existingByIdempotency;
     }
 
     let tracker = new LockOrderTracker();
@@ -4532,7 +4522,17 @@ export class MarketplaceService {
           ErrorCodes.INSUFFICIENT_PERMISSIONS
         );
       }
-      return existingByIdempotency;
+      if (
+        existingByIdempotency.requestedByUserId !== actor.userId ||
+        existingByIdempotency.requestFingerprint !== requestFingerprint
+      ) {
+        throw new AppError(
+          'Idempotency key is already associated with a different refund request',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      return sanitizeRefundRequest(existingByIdempotency);
     }
 
     const tracker = new LockOrderTracker();
