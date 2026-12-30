@@ -136,3 +136,26 @@ The combined branch has exactly 25 SQL migrations. Its Prisma schema is the stag
 - Normalized fresh-install and upgrade schema dumps identical.
 
 No live Neon or Render database was migrated. No existing migration already applied to live staging was modified. Phase A's source-chain and disposable database verification exit gates are satisfied; the combined branch remains unmerged and undeployed.
+
+
+## Additional Phase A finding — Prisma schema drift
+
+A full PostgreSQL catalog comparison exposed a pre-existing `AuditAction` enum mismatch that the earlier baseline normalization had hidden:
+
+- Disposable fresh/upgrade PostgreSQL databases contain 75 `AuditAction` values.
+- The checked-in Prisma schema initially contained 66 values, with several obsolete names and incorrect ordering.
+- Code referenced `MARKETPLACE_PAYMENT_FAILED` and `MARKETPLACE_RECOVERY_RECORDED`, while the database enum contains `MARKETPLACE_PAYMENT_REJECTED` and `MARKETPLACE_PARTNER_RECOVERY_RECORDED`.
+- The Prisma enum has now been aligned to the exact 75-value PostgreSQL order; those two code references and the test shim were corrected.
+- `MARKETPLACE_DISPUTE_RESOLVED` already exists in the deployed migration history, so the temporary redundant enum migration was removed.
+- The candidate now contains 27 SQL migration files: 25 baseline/current files plus the refund fingerprint and active-dispute index migrations.
+
+### Remaining schema reconciliation blocker
+
+The diagnostic `prisma migrate diff --from-migrations ... --to-schema-datamodel ...` still reports a non-empty 384-line SQL diff. It includes missing relation constraints, indexes, compatibility columns and column-type/default differences. Fresh install and deployed-baseline upgrade produce identical database schemas, and the full AuditAction catalog order matches Prisma, but that does **not** prove the checked-in Prisma model fully represents the database.
+
+Do not mark Phase A complete yet. Inspect the complete diff and an introspected schema, classify each difference as:
+1. a real missing Prisma field/relation/index/type/default that must be represented;
+2. an intentionally retained compatibility column or unsupported partial index that must be explicitly documented and safely ignored by Prisma; or
+3. an actual migration defect requiring a new forward-only migration.
+
+No live database changes were made. Production remains uninspected and all migrations/backfills remain blocked from live application.
