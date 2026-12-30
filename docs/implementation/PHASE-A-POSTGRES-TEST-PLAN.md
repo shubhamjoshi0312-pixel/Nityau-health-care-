@@ -25,3 +25,18 @@ The disposable fresh-install and 15-to-19 upgrade paths both completed successfu
 The deployed commit's `schema.prisma` is byte-for-byte line-identical to the current staging schema except for the later PatientNotification model and StaffAvailability.servicePincode additions (19 added lines, no removed lines). The workflow now runs a report-only diff for both the deployed 15-migration + deployed schema baseline and the current 19-migration + current schema, using separate disposable shadow databases. It compares the generated SQL diffs without applying them. This determines whether the drift predates the current additions or was introduced by them.
 
 No drift SQL is applied. Any differences that would drop columns, remove enum variants, or alter types/defaults require manual compatibility and data-retention review before a forward-only corrective migration can be designed.
+
+
+## Latest disposable PostgreSQL results
+
+Run `52762856464` (workflow commit `83febb3621751c66b611d5ff49431e2cfa2fc60a`):
+- Fresh install of all 19 staging migrations: PASS.
+- Upgrade from the deployed 15-migration snapshot to current 19 migrations: PASS.
+- Repeated deploy idempotency: PASS.
+- Both databases contain exactly 19 successful records and no unfinished records: PASS.
+- Legacy deployed migration/schema diff: 393 SQL lines.
+- Current staging migration/schema diff: 393 SQL lines.
+- The two generated SQL diffs are byte-identical: PASS. This establishes that the reported Prisma schema drift predates the current staging additions; the four later staging migrations did not add further schema drift.
+- Fresh and upgraded schema-only dumps differed only in PostgreSQL 18 pg_dump's random `\\restrict`/`\\unrestrict` per-dump token, not in schema DDL. The workflow now removes only those two generated token lines before comparing the dumps. This normalized comparison must pass in a rerun.
+
+The 393-line inherited drift remains a separate compatibility issue requiring review; no generated SQL was applied.
