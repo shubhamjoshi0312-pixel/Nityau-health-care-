@@ -52,6 +52,9 @@ authRouter.post(
   authRateLimiter.middleware,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
+      if (req.get('origin') && !verifySameOriginHeader(req)) {
+        throw AppError.forbidden('Authentication request origin is not allowed', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
       const result = await authService.register(req.body, {
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
@@ -79,6 +82,9 @@ authRouter.post(
   authRateLimiter.middleware,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
+      if (req.get('origin') && !verifySameOriginHeader(req)) {
+        throw AppError.forbidden('Authentication request origin is not allowed', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
       const result = await authService.login(req.body, {
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
