@@ -756,6 +756,7 @@ export class PrivacyService {
         ...(patientUserId ? { actorId: patientUserId } : {}),
       },
       orderBy: { createdAt: 'desc' },
+      take: 500,
     });
     const records: T[] = [];
     for (const log of logs) {
@@ -968,7 +969,20 @@ export class PrivacyService {
     });
     if (legacyById[0]) {
       const parsed = this.parseAccountLifecycleRequestRecord(legacyById[0].detailsJson);
-      if (parsed) return parsed;
+      if (parsed) {
+        const latestForReference = await db.auditLog.findMany({
+          where: {
+            resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+            resourceId: parsed.referenceId,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        for (const log of latestForReference) {
+          const latest = this.parseAccountLifecycleRequestRecord(log.detailsJson);
+          if (latest) return latest;
+        }
+        return parsed;
+      }
     }
     return null;
   }

@@ -1202,6 +1202,7 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     assert.ok(!encryptedGrievance!.payloadEncrypted.includes('Please review data access'));
     const decryptedGrievance = JSON.parse(decryptPrivacyPayload(encryptedGrievance!.payloadEncrypted));
     assert.equal(decryptedGrievance.subject, 'Please review data access');
+    assert.throws(() => decryptPrivacyPayload(encryptedGrievance!.payloadEncrypted + '00'));
     const grievanceAudit = await prisma.auditLog.findMany({
       where: { resourceType: 'PrivacyRequestRecord', resourceId: referenceId },
     });

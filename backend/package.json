@@ -13,7 +13,7 @@
     "migrate:deploy": "prisma migrate deploy --schema ./prisma/schema.prisma",
     "migrate:status": "prisma migrate status --schema ./prisma/schema.prisma",
     "privacy:backfill-legacy-audit": "node ./scripts/backfill-privacy-audit.mjs",
-    "test": "node --experimental-transform-types --import ./tests/register-ts.mjs --test tests/*.test.ts"
+    "test": "node --check ./scripts/backfill-privacy-audit.mjs && node --experimental-transform-types --import ./tests/register-ts.mjs --test tests/*.test.ts"
   },
   "dependencies": {
     "@prisma/client": "5.22.0",
