@@ -49,6 +49,12 @@ function sanitizeUser(user: UserEntity): SanitizedUserResponse {
   };
 }
 
+const LEGACY_PRIVACY_AUDIT_RESOURCE_TYPES = new Set([
+  'PrivacyAccountRequest',
+  'PrivacyDataRightsRequest',
+  'PrivacyGrievanceTicket',
+]);
+
 function isConstantTimeMatch(provided: string, expected: string): boolean {
   const hashA = crypto.createHash('sha256').update(provided, 'utf8').digest();
   const hashB = crypto.createHash('sha256').update(expected, 'utf8').digest();
