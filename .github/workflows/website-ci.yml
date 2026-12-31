@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - staging/render-free-backend
+      - implementation/ayuvdwar-phase-a-baseline
   pull_request:
     branches:
       - staging/render-free-backend
+      - implementation/ayuvdwar-phase-a-baseline
   workflow_dispatch:
 
 permissions:
