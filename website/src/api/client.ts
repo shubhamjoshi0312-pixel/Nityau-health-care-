@@ -108,7 +108,7 @@ export function prewarmBackendHealth(): void {
 }
 
 type BrowserRefreshResult =
-  | { status: 'refreshed' }
+  | { status: 'refreshed'; csrfToken: string }
   | { status: 'invalid' }
   | { status: 'rejected'; error: ApiClientError }
   | { status: 'transient'; error: ApiClientError };
