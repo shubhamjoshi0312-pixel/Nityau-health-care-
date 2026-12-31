@@ -207,3 +207,15 @@ The candidate branch now restores the omitted model representation without apply
 - Refund reconciliation actor, timestamp, reason and version fields.
 
 This patch is a **schema-only preservation change**. It does not remove columns, rewrite data, apply migrations, or touch a live database. It is not yet verified by CI at this commit. The next pass must run Prisma validation and repeat fresh/upgrade schema-diff diagnostics, then reconcile remaining type/default/index/foreign-key differences before Phase A can pass.
+
+
+## Second Prisma drift pass — high-risk defaults/nullability classified
+
+The fresh-install and deployed-baseline upgrade workflow passed on commit `8d23d8a7fe44baf6f837e420f49ccdfc0b24a1ee` (run `52875366244`). All migration, ledger, enum/index, and fresh-vs-upgrade equivalence steps succeeded. Its diagnostic artifact showed the prior destructive column drops were eliminated by the additive field/relation restoration.
+
+The remaining diagnostic diff was then classified further:
+- `PaymentLedgerEntry.submittedByUserId` is nullable in the original deployed migration, while the checked-in Prisma model declared it required. The model is now nullable to avoid an unverified `SET NOT NULL` migration against historical rows. Current payment creation paths set the submitting user explicitly; this does not justify retroactively assuming every stored row has one.
+- `PartnerSettlementLedger.settlementStatus` has database default `HELD_DISPUTE_WINDOW` in the deployed migration, while the checked-in model declared `HELD_IN_ESCROW`. The Prisma default was corrected to the deployed value. Booking code that explicitly sets `HELD_IN_ESCROW` remains explicit.
+- Remaining diff includes timestamp precision and varchar/text length declarations, timestamp/update defaults, index definitions/names, and the reserve-account FK being dropped/recreated around a key-type difference. These are not to be applied as generated SQL. They require per-column and per-index reconciliation, with special care around actual data lengths and historical timestamps.
+
+A follow-up disposable CI run was triggered on the corrected schema commit `ae54a9e83f3ef6e592d90a631d3c46e3803bd54b`. Its final result must be recorded before this phase can advance. Phase A remains **BLOCKED** until the residual model/database diff is zero or each intentional difference is explicitly documented and safely represented without destructive SQL.
