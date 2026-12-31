@@ -1,16 +1,26 @@
+import { createHmac } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { AppError } from '../errors/app-error.js';
 import { ErrorCodes } from '../errors/error-codes.js';
 import { env } from '../../config/env.js';
+import {
+  prisma,
+  runSerializableTransaction,
+  type DatabaseClient,
+} from '../../database/prisma.js';
 
-interface RateLimitBucket {
-  timestamps: number[];
+interface RateLimitDecision {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds?: number;
 }
 
 export class AuthRateLimiter {
-  private readonly buckets = new Map<string, RateLimitBucket>();
   private customWindowMs?: number;
   private customMaxAttempts?: number;
+  private lastCleanupAt = 0;
+
+  constructor(private readonly database: DatabaseClient = prisma) {}
 
   private get windowMs(): number {
     return this.customWindowMs ?? env.AUTH_RATE_LIMIT_WINDOW_MS;
@@ -28,23 +38,109 @@ export class AuthRateLimiter {
   resetForTests(): void {
     this.customWindowMs = undefined;
     this.customMaxAttempts = undefined;
+    this.lastCleanupAt = 0;
   }
 
-  private pruneStaleBuckets(cutoff: number): void {
-    if (this.buckets.size < 500) {
-      return;
-    }
-    for (const [k, bucket] of this.buckets.entries()) {
-      const active = bucket.timestamps.filter((ts) => ts > cutoff);
-      if (active.length === 0) {
-        this.buckets.delete(k);
-      } else {
-        bucket.timestamps = active;
+  private hashBucketKey(value: string): string {
+    // Keyed pseudonymization: raw IP addresses and mobile numbers are never persisted.
+    // The JWT access secret is stable across backend instances and already provisioned.
+    return createHmac('sha256', env.JWT_ACCESS_SECRET)
+      .update(`ayuvdwar:auth-rate-limit:v1:${value}`)
+      .digest('hex');
+  }
+
+  private async consume(
+    specificKey: string,
+    ipRouteKey: string,
+    ipAggregateMax: number,
+    now: Date
+  ): Promise<RateLimitDecision> {
+    const cutoff = new Date(now.getTime() - this.windowMs);
+    const specificHash = this.hashBucketKey(specificKey);
+    const ipHash = this.hashBucketKey(ipRouteKey);
+
+    return runSerializableTransaction(async (tx) => {
+      const specificCount = await tx.rateLimitAttempt.count({
+        where: { bucketKey: specificHash, attemptedAt: { gt: cutoff } },
+      });
+      const ipCount = await tx.rateLimitAttempt.count({
+        where: { bucketKey: ipHash, attemptedAt: { gt: cutoff } },
+      });
+
+      const specificExceeded = specificCount >= this.maxAttempts;
+      const ipExceeded = ipCount >= ipAggregateMax;
+      if (specificExceeded || ipExceeded) {
+        const blockingExpiryTimes: number[] = [];
+
+        if (specificExceeded) {
+          const oldest = await tx.rateLimitAttempt.findMany({
+            where: { bucketKey: specificHash, attemptedAt: { gt: cutoff } },
+            orderBy: { attemptedAt: 'asc' },
+            take: 1,
+          });
+          const attemptedAt = oldest[0]?.attemptedAt;
+          if (attemptedAt instanceof Date) {
+            blockingExpiryTimes.push(attemptedAt.getTime() + this.windowMs);
+          }
+        }
+
+        if (ipExceeded) {
+          const oldest = await tx.rateLimitAttempt.findMany({
+            where: { bucketKey: ipHash, attemptedAt: { gt: cutoff } },
+            orderBy: { attemptedAt: 'asc' },
+            take: 1,
+          });
+          const attemptedAt = oldest[0]?.attemptedAt;
+          if (attemptedAt instanceof Date) {
+            blockingExpiryTimes.push(attemptedAt.getTime() + this.windowMs);
+          }
+        }
+
+        const unblockAt = blockingExpiryTimes.length
+          ? Math.max(...blockingExpiryTimes)
+          : now.getTime() + 1000;
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds: Math.max(1, Math.ceil((unblockAt - now.getTime()) / 1000)),
+        };
       }
-    }
+
+      await tx.rateLimitAttempt.create({
+        data: { bucketKey: specificHash, attemptedAt: now },
+      });
+      await tx.rateLimitAttempt.create({
+        data: { bucketKey: ipHash, attemptedAt: now },
+      });
+
+      // Opportunistic bounded cleanup. Each instance runs it at most once per minute,
+      // and each pass removes no more than 500 expired attempt rows.
+      if (now.getTime() - this.lastCleanupAt >= 60_000) {
+        const expired = await tx.rateLimitAttempt.findMany({
+          where: { attemptedAt: { lt: new Date(now.getTime() - this.windowMs * 2) } },
+          orderBy: { attemptedAt: 'asc' },
+          take: 500,
+          select: { id: true },
+        });
+        if (expired.length) {
+          await tx.rateLimitAttempt.deleteMany({
+            where: { id: { in: expired.map((item) => item.id) } },
+          });
+        }
+        this.lastCleanupAt = now.getTime();
+      }
+
+      return {
+        allowed: true,
+        remaining: Math.max(
+          0,
+          Math.min(this.maxAttempts - specificCount, ipAggregateMax - ipCount) - 1
+        ),
+      };
+    }, { maxRetries: 3, database: this.database });
   }
 
-  middleware = (req: Request, res: Response, next: NextFunction): void => {
+  middleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const ip = req.ip || req.socket?.remoteAddress || 'unknown-ip';
     const routePath = `${req.baseUrl || ''}${req.path || ''}`;
     const isBootstrapRoute = routePath.endsWith('/bootstrap');
@@ -56,52 +152,38 @@ export class AuthRateLimiter {
         ? req.body.mobile.trim().slice(0, 20)
         : 'any';
 
-    const now = Date.now();
-    const cutoff = now - this.windowMs;
-    this.pruneStaleBuckets(cutoff);
-
     const specificKey = `${ip}:${routePath}:${mobileKey}`;
     const ipRouteKey = `${ip}:${routePath}:__ip_aggregate__`;
     const ipAggregateMax = isBootstrapRoute ? this.maxAttempts : this.maxAttempts * 3;
 
-    const specificBucket = this.buckets.get(specificKey) || { timestamps: [] };
-    specificBucket.timestamps = specificBucket.timestamps.filter((ts) => ts > cutoff);
-
-    const ipBucket = this.buckets.get(ipRouteKey) || { timestamps: [] };
-    ipBucket.timestamps = ipBucket.timestamps.filter((ts) => ts > cutoff);
-
-    const remainingSpecific = Math.max(0, this.maxAttempts - specificBucket.timestamps.length);
-    const remainingIp = Math.max(0, ipAggregateMax - ipBucket.timestamps.length);
-    const remaining = Math.min(remainingSpecific, remainingIp);
-
     res.setHeader('X-RateLimit-Limit', String(this.maxAttempts));
 
-    if (
-      specificBucket.timestamps.length >= this.maxAttempts ||
-      ipBucket.timestamps.length >= ipAggregateMax
-    ) {
-      const oldest = specificBucket.timestamps[0] || ipBucket.timestamps[0] || now;
-      const retryAfterSeconds = Math.max(1, Math.ceil((oldest + this.windowMs - now) / 1000));
-      res.setHeader('X-RateLimit-Remaining', '0');
-      res.setHeader('Retry-After', String(retryAfterSeconds));
+    try {
+      const decision = await this.consume(specificKey, ipRouteKey, ipAggregateMax, new Date());
+      res.setHeader('X-RateLimit-Remaining', String(decision.remaining));
+      if (!decision.allowed) {
+        const retryAfterSeconds = decision.retryAfterSeconds ?? 1;
+        res.setHeader('X-RateLimit-Remaining', '0');
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        next(
+          AppError.tooManyRequests(
+            'Too many authentication attempts. Please wait before retrying.',
+            { retryAfterSeconds },
+            ErrorCodes.RATE_LIMIT_EXCEEDED
+          )
+        );
+        return;
+      }
+      next();
+    } catch {
+      // Never bypass authentication protection when shared storage is unavailable.
       next(
-        AppError.tooManyRequests(
-          'Too many authentication attempts. Please wait before retrying.',
-          { retryAfterSeconds },
-          ErrorCodes.RATE_LIMIT_EXCEEDED
+        AppError.serviceUnavailable(
+          'Authentication protection is temporarily unavailable. Please retry shortly.',
+          ErrorCodes.SERVICE_UNAVAILABLE
         )
       );
-      return;
     }
-
-    specificBucket.timestamps.push(now);
-    this.buckets.set(specificKey, specificBucket);
-
-    ipBucket.timestamps.push(now);
-    this.buckets.set(ipRouteKey, ipBucket);
-
-    res.setHeader('X-RateLimit-Remaining', String(Math.max(0, remaining - 1)));
-    next();
   };
 }
 
