@@ -56,12 +56,12 @@ authRouter.post(
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
       });
-      setAuthSessionCookies(res, result.accessToken, req);
+      const csrfToken = setAuthSessionCookies(res, result.accessToken, req);
       if (isBrowserSessionRequest(req)) {
         const refresh = await authService.createRefreshSession(result.user.id);
         setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
       }
-      sendSuccess(res, isBrowserSessionRequest(req) ? browserSafeSessionResult(result) : result, 201);
+      sendSuccess(res, isBrowserSessionRequest(req) ? { ...browserSafeSessionResult(result), csrfToken } : result, 201);
     } catch (err) {
       next(err);
     }
@@ -83,12 +83,12 @@ authRouter.post(
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
       });
-      setAuthSessionCookies(res, result.accessToken, req);
+      const csrfToken = setAuthSessionCookies(res, result.accessToken, req);
       if (isBrowserSessionRequest(req)) {
         const refresh = await authService.createRefreshSession(result.user.id);
         setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
       }
-      sendSuccess(res, isBrowserSessionRequest(req) ? browserSafeSessionResult(result) : result, 200);
+      sendSuccess(res, isBrowserSessionRequest(req) ? { ...browserSafeSessionResult(result), csrfToken } : result, 200);
     } catch (err) {
       next(err);
     }
@@ -231,14 +231,15 @@ authRouter.post(
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
       });
-      setAuthSessionCookies(res, result.accessToken, req);
+      const csrfToken = setAuthSessionCookies(res, result.accessToken, req);
       if (isBrowserSessionRequest(req)) {
         const refresh = await authService.createRefreshSession(result.user.id);
         setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+        sendSuccess(res, { ...browserSafeSessionResult(result), csrfToken }, 200);
       } else {
         clearRefreshSessionCookie(res, req);
+        sendSuccess(res, result, 200);
       }
-      sendSuccess(res, result, 200);
     } catch (err) {
       next(err);
     }
