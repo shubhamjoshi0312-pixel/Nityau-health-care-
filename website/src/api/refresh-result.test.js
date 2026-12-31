@@ -18,13 +18,13 @@ test('refresh network status 0 is transient', () => {
   assert.deepEqual(classifyRefreshResponse(0, null), { status: 'transient' });
 });
 
-test('successful refresh returns only the access token for in-memory use', () => {
+test('successful refresh validates cookie-only response and returns the refreshed CSRF token', () => {
   assert.deepEqual(
     classifyRefreshResponse(200, {
       success: true,
-      data: { accessToken: 'new-access-token' },
+      data: { user: { id: 'user-1' }, csrfToken: 'c'.repeat(64) },
     }),
-    { status: 'refreshed', accessToken: 'new-access-token' }
+    { status: 'refreshed', csrfToken: 'c'.repeat(64) }
   );
 });
 
