@@ -104,7 +104,7 @@ The Phase A 27-migration candidate and Prisma schema baseline were verified on d
 - Opportunistic cleanup runs no more than once per 30 seconds per process and deletes at most 1,000 expired rows per pass.
 
 **CI evidence**
-- Backend CI #1201 — run `52893705572`, commit `c8e198cb05b43b682844d0ffe81370372a6bd6b6`: disposable PostgreSQL migrations, Prisma Client generation, full backend automated tests including AUTH-RATE-01 PostgreSQL tests, and TypeScript/backend build all passed.
+- Backend CI #1203 — run `52893957274`, commit `502f8c2d6a18890319fef5bf2e12964d70634119`: disposable PostgreSQL migrations, Prisma Client generation, full backend automated tests including AUTH-RATE-01 PostgreSQL tests, key-namespace collision regression, and TypeScript/backend build all passed.
 - PostgreSQL test used two independent Prisma clients and verified concurrent limit enforcement (one request allowed, one rejected), persistence across a fresh limiter instance, distinct mobile keys within the IP aggregate allowance, and rolling-window expiry.
 - Migration baseline #37 — run `52892489659`: fresh install and upgrade simulation passed with 29 successful migrations and no schema drift.
 
