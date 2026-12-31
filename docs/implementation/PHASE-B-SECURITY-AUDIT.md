@@ -149,7 +149,7 @@ Every fix must include backend, database, admin/website/Android contract impact 
 | SEC-02 — Refund idempotency replay | **FIXED IN CANDIDATE** | `RefundRequest.requestFingerprint` is added by forward migration `20261230000000_refund_request_payload_fingerprint`. Service fingerprint binds booking, requester, amount, allocation mode, explicit split values and reason. Replay requires the same requester and fingerprint. Tests cover same-payload replay, changed-payload replay, cross-requester and cross-booking attempts. |
 | SEC-03 — Dispute resolution guard | **FIXED IN CANDIDATE** | Resolution checks active state and uses conditional `updateMany` from OPEN/UNDER_ADMIN_REVIEW; a second resolution returns 409. Metadata-only resolution audit event is recorded. Marketplace test covers duplicate resolution rejection. |
 | DB-01 — One active dispute per booking | **FIXED IN CANDIDATE** | Forward migration `20261230010000_one_active_dispute_per_booking` creates partial unique index `ServiceDisputeTicket_one_active_per_booking_key` for OPEN/UNDER_ADMIN_REVIEW. Service pre-checks active ticket and maps unique conflict to 409. Tests cover duplicate and concurrent creation; disposable PostgreSQL confirms the index exists. |
-| SEC-06 — Privacy workflow PII in AuditLog | **IMPLEMENTED IN CANDIDATE — VERIFICATION PENDING** | New writes for account lifecycle, data-rights and grievances use `PrivacyRequestRecord` with AES-256-GCM application-layer payload encryption and an independent `PRIVACY_DATA_ENCRYPTION_KEY`. AuditLog receives metadata only. Generic audit API masks legacy privacy resource payloads. A dry-run-first legacy backfill script is included; it has not been run against any live DB. Verify schema migration, generated Prisma client, in-memory and PostgreSQL tests, and review dry-run output before considering the finding closed. |
+| SEC-06 — Privacy workflow PII in AuditLog | **IMPLEMENTED AND CI-VERIFIED ON CANDIDATE — LIVE CUTOVER PENDING** | New writes for account lifecycle, data-rights and grievances use `PrivacyRequestRecord` with AES-256-GCM application-layer payload encryption and an independent `PRIVACY_DATA_ENCRYPTION_KEY`. AuditLog receives metadata only. Generic audit API masks legacy privacy resource payloads. A dry-run-first legacy backfill script is included. Schema migration, generated Prisma Client, 176 backend tests, PostgreSQL integration and TypeScript build pass on the exact candidate commit. The disposable schema drift SQL is empty. No dry-run or apply has been run against staging/production; provision the independent key, review a read-only dry run and complete a separately approved backfill before live cutover. |
 | AUDIT-ARRAY-01 — Recursive audit redaction | **OPEN — MEDIUM** | Both `audit.service.ts` and `admin.service.ts` recurse into plain objects but explicitly pass arrays through unchanged. Nested sensitive keys inside array items can bypass redaction. Add one shared recursive sanitizer and mixed-depth array tests; keep privacy resource-specific filtering. |
 | AUTH-JSON-01 — Access token in browser JSON | **OPEN — MEDIUM** | Current register/login/refresh route handlers set session cookies but still pass the complete auth result, including `accessToken`, into `sendSuccess`. Preserve native Android token response; browser response should become cookie-only only after session restore is proven. |
 | AUTH-RATE-01 — Process-local auth rate limit | **OPEN — MEDIUM** | `AuthRateLimiter` still stores timestamp buckets in an in-memory `Map`, so limits are not shared across instances and reset on restart. Design a zero-budget shared atomic limiter (PostgreSQL or existing edge control) and verify multi-instance behavior; no paid service. |
@@ -191,3 +191,27 @@ Candidate implementation changes are on this branch only and are not yet verifie
 - The disposable migration workflow is updated for 28 migrations and checks that `PrivacyRequestRecord` exists.
 
 **Not done:** No backfill command has been run. No key has been provisioned in Render/Neon. No live database migration, production/staging data mutation, deployment, merge or PR creation has occurred. The finding remains **verification pending** until CI, PostgreSQL tests, schema drift, and backfill dry-run behavior are verified.
+
+
+### SEC-06 final candidate verification — 2026-12-31
+
+**Exact verified branch head:** `e95af9aea5e22ad4c5f08f0517ad9534513bdfd8`.
+
+- [Backend CI #1187](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52881428180): success.
+  - Prisma migration to disposable CI PostgreSQL: success.
+  - Prisma Client generation: success.
+  - Backfill utility syntax check (`node --check`): included in the test command and passed.
+  - Backend tests: **176 passed, 0 failed, 0 cancelled**.
+  - TypeScript/backend build: success.
+- [Migration Baseline #36](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52881428167): success.
+  - Fresh install and 15-file deployed baseline upgrade to current 28-migration candidate: success.
+  - Migration ledger: 28 successful rows in both disposable databases; no unfinished or failed rows.
+  - Fresh and upgraded schema comparison: identical.
+  - Prisma migration-to-schema drift SQL: empty (only the empty-migration comment).
+  - Artifact: `ayuvdwar-phase-a-schema-evidence`, ID `18295297635`.
+
+**SEC-06 candidate implementation status:** code, tests and disposable database gates PASS.
+
+**Live cutover status:** BLOCKED / NOT RUN. `PRIVACY_DATA_ENCRYPTION_KEY` has not been provisioned in Render/Neon. No staging/production migration, legacy-data dry-run, backfill, AuditLog scrubbing, deployment or secret configuration change has occurred. Before any live rollout: provision the independent key through the approved secret process; take and verify a database backup; apply the additive migration through a separately approved release; run the backfill utility without `--apply` and review counts; only after explicit authorization run `--apply`; verify no legacy privacy rows retain non-null PII payloads and reconcile encrypted record counts. Never log or export plaintext payloads. Keep malformed legacy rows untouched for manual review.
+
+Do not rotate `PRIVACY_DATA_ENCRYPTION_KEY` without a planned decrypt/re-encrypt procedure and verified backup. Do not merge, deploy, or apply this migration to a live database as part of this candidate-only work.
