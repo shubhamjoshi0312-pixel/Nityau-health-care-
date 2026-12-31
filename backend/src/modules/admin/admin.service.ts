@@ -36,6 +36,18 @@ const RESTRICTED_ADMIN_ROLES = new Set<UserRole>([
   UserRole.SUPPORT_ADMIN,
 ]);
 
+function sanitizeUser(user: UserEntity): SanitizedUserResponse {
+  return {
+    id: user.id,
+    mobile: user.mobile,
+    role: user.role as UserRole,
+    fullName: user.fullName,
+    isActive: user.isActive,
+    lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
+  };
+}
 
 function isConstantTimeMatch(provided: string, expected: string): boolean {
   const hashA = crypto.createHash('sha256').update(provided, 'utf8').digest();
