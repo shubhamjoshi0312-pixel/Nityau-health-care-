@@ -6,7 +6,7 @@
 
 ## Executive status
 
-Phase A's 25-migration candidate is verified on disposable PostgreSQL. Phase B audit confirms several security defects requiring a consolidated fix set before implementation.
+The Phase A 27-migration candidate and Prisma schema baseline were verified on disposable PostgreSQL. This document contains the initial Phase B audit; see the current-branch revalidation below because several findings were fixed during Phase A and one frontend mismatch remains.
 
 ## Confirmed findings
 
@@ -133,3 +133,46 @@ Phase A's 25-migration candidate is verified on disposable PostgreSQL. Phase B a
 8. Revisit AUTH-SESSION-01 and AUTH-JSON-01 only after the paused PR #294 browser diagnostic.
 
 Every fix must include backend, database, admin/website/Android contract impact as applicable, regression and concurrency tests, disposable PostgreSQL verification, and exact evidence. No live migration, merge, deployment, setting change, real refund or payout is included in this authorization.
+
+
+## Current-branch revalidation after Phase A — 2026-12-31
+
+**Source code baseline audited:** `3c617fcedcbc324e17474634df42f97e125c0440` (the latest code commit; subsequent commits on this branch are documentation-only).  
+**Current branch head at audit update:** `5733fca7e5219f1970baad0d932fa9c2afe8163b`.  
+**Phase A evidence:** Migration Baseline #32 and Backend CI #1181 both completed successfully on the code baseline; 27-migration fresh install and 15-to-27 upgrade simulation passed, Prisma drift SQL was empty, backend tests and TypeScript build passed.
+
+### Revalidated findings and corrected status
+
+| Finding | Current status | Evidence / remaining work |
+|---|---|---|
+| SEC-04 — Support Admin PHI response | **PARTIALLY FIXED** | Backend `sanitizeBooking()` now excludes decrypted address and clinical notes for both FINANCE_ADMIN and SUPPORT_ADMIN. API tests assert both fields and encrypted source fields are absent. However the actual embedded dashboard JavaScript in `backend/src/web/admin/admin-dashboard.assets.ts` still computes `canViewClinicalDetails: !isFinanceOnly`, so SUPPORT_ADMIN UI capability disagrees with the TypeScript capability helper and backend. Correct the embedded UI capability and add an asset-level regression test. Backend response currently fails closed. |
+| SEC-02 — Refund idempotency replay | **FIXED IN CANDIDATE** | `RefundRequest.requestFingerprint` is added by forward migration `20261230000000_refund_request_payload_fingerprint`. Service fingerprint binds booking, requester, amount, allocation mode, explicit split values and reason. Replay requires the same requester and fingerprint. Tests cover same-payload replay, changed-payload replay, cross-requester and cross-booking attempts. |
+| SEC-03 — Dispute resolution guard | **FIXED IN CANDIDATE** | Resolution checks active state and uses conditional `updateMany` from OPEN/UNDER_ADMIN_REVIEW; a second resolution returns 409. Metadata-only resolution audit event is recorded. Marketplace test covers duplicate resolution rejection. |
+| DB-01 — One active dispute per booking | **FIXED IN CANDIDATE** | Forward migration `20261230010000_one_active_dispute_per_booking` creates partial unique index `ServiceDisputeTicket_one_active_per_booking_key` for OPEN/UNDER_ADMIN_REVIEW. Service pre-checks active ticket and maps unique conflict to 409. Tests cover duplicate and concurrent creation; disposable PostgreSQL confirms the index exists. |
+| SEC-06 — Privacy workflow PII in AuditLog | **OPEN — HIGH** | Reconfirmed current code still writes complete account lifecycle, data-rights and grievance records to `AuditLog.detailsJson` using direct `auditLog.create`. The generic audit endpoint allows CLINICAL_ADMIN; current deny-list does not remove privacy fields such as subject, description, preferred contact mobile, reason or review notes. Dedicated encrypted resource storage, least-privilege access, migration/backfill and historical audit redaction remain required. Staging counts from the earlier read-only audit are historical and were not re-queried during this revalidation; production was not inspected. |
+| AUDIT-ARRAY-01 — Recursive audit redaction | **OPEN — MEDIUM** | Both `audit.service.ts` and `admin.service.ts` recurse into plain objects but explicitly pass arrays through unchanged. Nested sensitive keys inside array items can bypass redaction. Add one shared recursive sanitizer and mixed-depth array tests; keep privacy resource-specific filtering. |
+| AUTH-JSON-01 — Access token in browser JSON | **OPEN — MEDIUM** | Current register/login/refresh route handlers set session cookies but still pass the complete auth result, including `accessToken`, into `sendSuccess`. Preserve native Android token response; browser response should become cookie-only only after session restore is proven. |
+| AUTH-RATE-01 — Process-local auth rate limit | **OPEN — MEDIUM** | `AuthRateLimiter` still stores timestamp buckets in an in-memory `Map`, so limits are not shared across instances and reset on restart. Design a zero-budget shared atomic limiter (PostgreSQL or existing edge control) and verify multi-instance behavior; no paid service. |
+| SEC-HEADERS-01 — CSP/HSTS | **OPEN — MEDIUM** | Current global middleware still sets nosniff, frame denial, Referrer-Policy and Permissions-Policy only. CSP and HSTS are absent. A compatible policy must be derived from the actual served admin HTML and patient app origins; preserve camera/microphone/geolocation required by consultation and location flows. |
+| AUTH-SESSION-01 — Browser refresh/cookie origin | **PENDING — HIGH / DEPLOYMENT VERIFICATION** | The original same-origin routing and cookie-storage diagnostic remains unresolved; PR #294 remains Draft/unmerged. Do not change CORS, cookie policy, API base, PR #294 or deployment configuration in this audit. Verify actual origin routing and browser cookie behavior before changing the JSON token contract. |
+
+### Controls reconfirmed in current source
+
+- Marketplace Support Admin API response excludes patient address and clinical notes; regression assertions exist in `phase11-partner-marketplace.test.ts`.
+- Refund replay tests cover exact replay, changed payload, different requester and cross-booking replay.
+- Dispute tests cover duplicate resolution, duplicate active dispute and concurrent active-dispute creation.
+- The Phase A disposable migration workflow verifies the partial unique index in fresh and upgraded databases.
+- Audit sanitizers still do not recursively traverse arrays; privacy workflow records still use direct AuditLog payload storage.
+- Browser auth routes still return accessToken in JSON despite setting cookies; native Android compatibility remains an explicit constraint.
+
+### Revised Phase B implementation order — audit complete, fixes not started
+
+1. **SEC-06:** design and implement dedicated encrypted privacy request storage; define role access; plan safe historical backfill/redaction. Production backfill remains separately gated.
+2. **AUDIT-ARRAY-01:** consolidate recursive redaction for objects and arrays; cover all audit-log response paths.
+3. **SEC-04 residual:** align the embedded Admin dashboard Support Admin capability with the backend and TypeScript helper; add asset-level and API regression tests.
+4. **SEC-HEADERS-01:** derive CSP/HSTS from actual served origins/assets and required media/location permissions; test admin and patient workflows.
+5. **AUTH-RATE-01:** implement shared zero-budget limiter with atomic counters and multi-instance tests.
+6. **AUTH-SESSION-01:** resume the existing PR #294 browser diagnostic only; do not alter its branch/PR or deployment settings without a separate approved change plan.
+7. **AUTH-JSON-01:** after session restore is proven, split browser cookie-only and native Android token response contracts; add client contract tests.
+
+SEC-02, SEC-03 and DB-01 are not to be reimplemented. Keep their regression tests and migration protections. Existing PR #289 and PR #294 remain Draft/unmerged. No source fix, live database write, migration, merge, deployment, settings change, real refund or payout was performed during this revalidation. The Phase B audit findings are now consolidated; implementation can proceed in the revised order on the implementation branch, one security system at a time, with full tests and disposable PostgreSQL evidence.
