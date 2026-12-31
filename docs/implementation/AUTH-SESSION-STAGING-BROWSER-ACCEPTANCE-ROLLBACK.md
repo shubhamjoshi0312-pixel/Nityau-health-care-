@@ -106,3 +106,27 @@ This plan does not authorize:
 ## 9. Current blocker
 
 Render service metadata previously confirmed the two existing staging services and their environment-variable key names, but did not establish that either proposed custom domain is attached or that TLS is issued. The DNS provider and exact CNAME targets are not yet confirmed. Therefore the browser acceptance phase remains blocked until an authorized operator completes domain provisioning and configuration.
+
+## 10. Update — 2026-12-31: website domain verified; backend custom domain deferred
+
+Operator-provided Render screen evidence confirms:
+- `staging.nityaayu.co.in`: Verified Status = Verified; Certificate Status = Certificate Issued.
+- DNS is managed through GoDaddy.
+- The operator does not authorize or want a Render plan upgrade at this time.
+
+Therefore:
+1. Treat the website custom domain as verified, based on the operator-provided dashboard status. This does not itself prove application runtime behavior.
+2. Do not add or attempt to force `api-staging.nityaayu.co.in` if Render requests a paid plan or upgrade. No plan upgrade, paid add-on, or billing change is permitted.
+3. Keep the existing backend `https://nityaayu-backend-staging.onrender.com` as the current API origin unless a no-cost alternative is independently verified.
+4. The resulting website-to-API request is cross-site. A credentialed CORS configuration and `SameSite=None; Secure` cookies may still be blocked by browser third-party-cookie controls. This topology is not accepted as a reliable session-restore solution without real browser evidence across supported browsers.
+5. Do not weaken CSRF, CORS, cookie, refresh-rotation, or replay protections to make the cross-site topology pass.
+6. Before runtime acceptance, evaluate a genuinely free same-site/BFF alternative (for example, a free edge proxy only if its free limits, custom-domain requirements, data handling, and operational constraints are verified). Do not provision it or change DNS without separate approval.
+7. The public web inspection attempt could not retrieve either staging website or backend health endpoint in this environment. No runtime health/header/browser result is claimed from that attempt.
+
+### Current gate
+
+- Website domain DNS/TLS: PASS based on operator-provided Render dashboard status.
+- Backend custom domain: DEFERRED; no paid upgrade.
+- Candidate CI: Backend CI and Website CI completed successfully on candidate commit `0601960f0007a05814150ad26d6b7dbe40b01aa9` (push event).
+- Browser acceptance B01–B15: NOT RUN / NOT VERIFIED.
+- AUTH-SESSION-01 runtime exit: BLOCKED pending a no-cost, reliable browser session topology and real browser tests.
