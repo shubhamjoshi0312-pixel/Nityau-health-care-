@@ -57,11 +57,11 @@ export function createApp(): Express {
     const allowedOrigins = env.WEB_APP_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean)
       .flatMap((value) => { try { const parsed = new URL(value); return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin === value ? [parsed.origin] : []; } catch { return []; } });
     const requestOrigin = req.header('Origin');
+    res.vary('Origin');
     const isAllowedOrigin = Boolean(requestOrigin && allowedOrigins.includes(requestOrigin));
     if (requestOrigin && isAllowedOrigin) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
       res.setHeader('Access-Control-Max-Age', '600');
