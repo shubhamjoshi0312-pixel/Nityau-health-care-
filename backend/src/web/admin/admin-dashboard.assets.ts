@@ -1010,7 +1010,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN' || role === 'SUPPORT_ADMIN',
       canManageMarketplaceFinance: role === 'SUPER_ADMIN' || role === 'FINANCE_ADMIN',
       canViewPrivacyRequests: role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN',
-      canViewClinicalDetails: !isFinanceOnly,
+      canViewClinicalDetails: role !== 'FINANCE_ADMIN' && role !== 'SUPPORT_ADMIN',
     };
   }
 
