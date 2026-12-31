@@ -1,11 +1,11 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomInt } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { AppError } from '../errors/app-error.js';
 import { ErrorCodes } from '../errors/error-codes.js';
 import { env } from '../../config/env.js';
 import {
   prisma,
-  runSerializableTransaction,
+  isPrismaSerializationError,
   type DatabaseClient,
 } from '../../database/prisma.js';
 
@@ -18,9 +18,11 @@ interface RateLimitDecision {
 export class AuthRateLimiter {
   private customWindowMs?: number;
   private customMaxAttempts?: number;
-  private lastCleanupAt = 0;
+  private lastCleanupAt: number;
 
-  constructor(private readonly database: DatabaseClient = prisma) {}
+  constructor(private readonly database: DatabaseClient = prisma) {
+    this.lastCleanupAt = Date.now();
+  }
 
   private get windowMs(): number {
     return this.customWindowMs ?? env.AUTH_RATE_LIMIT_WINDOW_MS;
@@ -38,7 +40,7 @@ export class AuthRateLimiter {
   resetForTests(): void {
     this.customWindowMs = undefined;
     this.customMaxAttempts = undefined;
-    this.lastCleanupAt = 0;
+    this.lastCleanupAt = Date.now();
   }
 
   private hashBucketKey(value: string): string {
@@ -47,6 +49,25 @@ export class AuthRateLimiter {
     return createHmac('sha256', env.JWT_ACCESS_SECRET)
       .update(`ayuvdwar:auth-rate-limit:v1:${value}`)
       .digest('hex');
+  }
+
+  private async runLimiterTransaction<T>(
+    work: (tx: DatabaseClient) => Promise<T>
+  ): Promise<T> {
+    let retries = 0;
+    while (true) {
+      try {
+        return await this.database.$transaction(work, { isolationLevel: 'Serializable' });
+      } catch (error) {
+        if (isPrismaSerializationError(error) && retries < 5) {
+          retries += 1;
+          // Jitter prevents multiple instances from repeatedly colliding in lockstep.
+          await new Promise((resolve) => setTimeout(resolve, randomInt(8, 30) * retries));
+          continue;
+        }
+        throw error;
+      }
+    }
   }
 
   private async consume(
@@ -59,7 +80,7 @@ export class AuthRateLimiter {
     const specificHash = this.hashBucketKey(specificKey);
     const ipHash = this.hashBucketKey(ipRouteKey);
 
-    return runSerializableTransaction(async (tx) => {
+    return this.runLimiterTransaction(async (tx) => {
       const specificCount = await tx.rateLimitAttempt.count({
         where: { bucketKey: specificHash, attemptedAt: { gt: cutoff } },
       });
@@ -137,7 +158,7 @@ export class AuthRateLimiter {
           Math.min(this.maxAttempts - specificCount, ipAggregateMax - ipCount) - 1
         ),
       };
-    }, { maxRetries: 3, database: this.database });
+    });
   }
 
   middleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
