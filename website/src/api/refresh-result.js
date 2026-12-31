@@ -11,6 +11,8 @@ export function classifyRefreshResponse(status, payload) {
     payload.success === true &&
     payload.data &&
     typeof payload.data === 'object' &&
+    !Object.prototype.hasOwnProperty.call(payload.data, 'accessToken') &&
+    !Object.prototype.hasOwnProperty.call(payload.data, 'refreshToken') &&
     payload.data.user &&
     typeof payload.data.user === 'object' &&
     typeof payload.data.csrfToken === 'string' &&
