@@ -533,4 +533,30 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     );
     assert.equal(detailRes.body.data.address.line, 'Flat 4B, Secret Lane, Todabhim');
   });
+  it('serves CSRF bootstrap only to the configured origin with credentialed no-store CORS headers', async () => {
+    const previousOrigin = process.env.WEB_APP_ORIGIN;
+    process.env.WEB_APP_ORIGIN = 'http://localhost:3000';
+    try {
+      const allowed = await request(app)
+        .get('/api/v1/auth/csrf')
+        .set('Host', 'localhost:3000')
+        .set('Origin', 'http://localhost:3000');
+      assert.equal(allowed.status, 200);
+      assert.equal(allowed.headers['access-control-allow-origin'], 'http://localhost:3000');
+      assert.equal(allowed.headers['access-control-allow-credentials'], 'true');
+      assert.match(allowed.headers['cache-control'] || '', /no-store/);
+      assert.equal(typeof allowed.body.data.csrfToken, 'string');
+
+      const denied = await request(app)
+        .get('/api/v1/auth/csrf')
+        .set('Host', 'localhost:3000')
+        .set('Origin', 'http://untrusted.test');
+      assert.equal(denied.status, 403);
+      assert.equal(denied.headers['access-control-allow-credentials'], undefined);
+    } finally {
+      if (previousOrigin === undefined) delete process.env.WEB_APP_ORIGIN;
+      else process.env.WEB_APP_ORIGIN = previousOrigin;
+    }
+  });
+
 });
