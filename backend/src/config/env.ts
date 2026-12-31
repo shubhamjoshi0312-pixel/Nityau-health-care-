@@ -191,6 +191,27 @@ export const env = {
     }
     return configured || `${DEFAULT_TEST_JWT_SECRET}-refresh-only`;
   },
+  /**
+   * Dedicated application-layer key for privacy request payloads; independent from JWT and marketplace keys.
+   * Required in staging/production and never silently falls back to another key.
+   */
+  get PRIVACY_DATA_ENCRYPTION_KEY(): string {
+    const configured = process.env.PRIVACY_DATA_ENCRYPTION_KEY?.trim() || '';
+    if (isStagingOrProductionEnv(this.NODE_ENV)) {
+      if (
+        !configured ||
+        PLACEHOLDER_JWT_SECRETS.has(configured) ||
+        Buffer.byteLength(configured, 'utf8') < MIN_JWT_SECRET_BYTES ||
+        configured === (process.env.JWT_ACCESS_SECRET?.trim() || '') ||
+        configured === (process.env.JWT_REFRESH_SECRET?.trim() || '') ||
+        configured === (process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY?.trim() || '')
+      ) {
+        throw new Error('PRIVACY_DATA_ENCRYPTION_KEY must be a dedicated, independent secret of at least 32 bytes in staging and production.');
+      }
+      return configured;
+    }
+    return configured || `${DEFAULT_TEST_JWT_SECRET}-privacy-only`;
+  },
   get JWT_REFRESH_EXPIRES_IN(): string {
     return process.env.JWT_REFRESH_EXPIRES_IN || '30d';
   },

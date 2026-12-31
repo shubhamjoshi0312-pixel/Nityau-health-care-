@@ -450,6 +450,7 @@ model User {
   clinicalPrescriptionNotifications      ClinicalPrescriptionNotification[]     @relation("PrescriptionNotificationPatient")
   reviewedLabClinicalGuides               LabClinicalReview[]                     @relation("LabClinicalReviewByAdmin")
   notifications                         PatientNotification[]
+  privacyRequestRecords                  PrivacyRequestRecord[]
   revokedTokens                         RevokedToken[]
   refreshTokens                         RefreshToken[]
   patientConsents                       PatientConsent[]
@@ -709,6 +710,23 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([resourceType, resourceId])
   @@index([action, createdAt])
+}
+
+/// Sensitive privacy request payloads are encrypted at the application layer.
+/// AuditLog stores only non-sensitive event metadata and references.
+model PrivacyRequestRecord {
+  id                String   @id
+  patientUserId     String
+  patientUser       User     @relation(fields: [patientUserId], references: [id], onDelete: Restrict)
+  requestType       String   @db.VarChar(40)
+  referenceId       String   @unique @db.VarChar(40)
+  status            String   @db.VarChar(48)
+  payloadEncrypted  String
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([patientUserId, requestType, updatedAt])
+  @@index([requestType, status, updatedAt])
 }
 
 model PartnerProfile {

@@ -121,8 +121,8 @@ jobs:
             psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
-            IF (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 27 THEN
-              RAISE EXCEPTION 'Expected exactly 27 successful migrations in %', current_database();
+            IF (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 28 THEN
+              RAISE EXCEPTION 'Expected exactly 28 successful migrations in %', current_database();
             END IF;
             IF EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL) THEN
               RAISE EXCEPTION 'Unfinished migration exists in %', current_database();
@@ -143,6 +143,8 @@ jobs:
             cat "/tmp/$db-audit-action-order.txt"
             index_check=$(psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='ServiceDisputeTicket_one_active_per_booking_key') THEN 'OK' ELSE 'FAIL' END")
             test "$index_check" = "OK"
+            privacy_table_check=$(psql -h 127.0.0.1 -p 5432 -U postgres -d "$db" -v ON_ERROR_STOP=1 -Atc "SELECT CASE WHEN to_regclass('public.\"PrivacyRequestRecord\"') IS NOT NULL THEN 'OK' ELSE 'FAIL' END")
+            test "$privacy_table_check" = "OK"
           done
           python3 - <<'PY'
           import re
@@ -218,10 +220,10 @@ jobs:
 
       - name: Report verification scope
         run: |
-          echo "PASS: Fresh install from the 27-migration current staging, clinical and security chain."
+          echo "PASS: Fresh install from the 28-migration current staging, clinical and security chain."
           echo "PASS: Upgrade from the previously deployed 15-migration baseline to current staging."
           echo "PASS: Migration deploy idempotency."
-          echo "PASS: 27 successful migration records in each disposable database."
+          echo "PASS: 28 successful migration records in each disposable database."
           echo "PASS: Prisma migration end state matches schema.prisma."
           echo "PASS: Fresh-install and upgrade database schemas are identical."
           echo "All PostgreSQL instances were ephemeral GitHub Actions service containers; no Neon or Render database was used."

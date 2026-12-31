@@ -228,6 +228,40 @@ export function decryptFieldAes256Gcm(serialized: string): string {
  * Computes a deterministic SHA-256 hex digest for uniqueness indexing (e.g. license number hash,
  * account destination hash, idempotency payload hash) without storing plaintext.
  */
+/**
+ * Encrypts privacy request payload JSON with an independent AES-256-GCM key.
+ * Ciphertext is versioned and authenticated; never log the plaintext or key.
+ */
+export function encryptPrivacyPayload(plaintext: string): string {
+  const key = crypto.createHash('sha256')
+    .update(`ayuvdwar:privacy-payload:v1:${env.PRIVACY_DATA_ENCRYPTION_KEY}`, 'utf8')
+    .digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  return `p1:${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+/** Authenticates and decrypts a privacy payload; tampering fails closed. */
+export function decryptPrivacyPayload(serialized: string): string {
+  const parts = serialized.split(':');
+  if (parts.length !== 4 || parts[0] !== 'p1' ||
+      !/^[0-9a-f]{24}$/i.test(parts[1]) ||
+      !/^[0-9a-f]{32}$/i.test(parts[2]) ||
+      !/^(?:[0-9a-f]{2})*$/i.test(parts[3])) {
+    throw new Error('Invalid encrypted privacy payload envelope');
+  }
+  const key = crypto.createHash('sha256')
+    .update(`ayuvdwar:privacy-payload:v1:${env.PRIVACY_DATA_ENCRYPTION_KEY}`, 'utf8')
+    .digest();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(parts[1], 'hex'));
+  decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(parts[3], 'hex')),
+    decipher.final(),
+  ]).toString('utf8');
+}
+
 export function hashDeterministicSha256(value: string, domain = 'marketplace'): string {
   return crypto
     .createHash('sha256')

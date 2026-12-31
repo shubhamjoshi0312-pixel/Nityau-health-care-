@@ -12,7 +12,7 @@ import {
 import { createApp } from '../src/app.js';
 import { auditService } from '../src/common/services/audit.service.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
-import { cryptoUtil } from '../src/common/utils/crypto.util.js';
+import { cryptoUtil, decryptPrivacyPayload } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.js';
 
@@ -1057,6 +1057,15 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
 
     const createdReq = req1.status === 201 ? req1.body.data : req2.body.data;
     const referenceId = createdReq.referenceId as string;
+    const encryptedAccountRequest = await prisma.privacyRequestRecord.findUnique({ where: { referenceId } });
+    assert.ok(encryptedAccountRequest);
+    assert.match(encryptedAccountRequest!.payloadEncrypted, /^p1:/);
+    assert.ok(!encryptedAccountRequest!.payloadEncrypted.includes('Requesting permanent erasure'));
+    const accountAudit = await prisma.auditLog.findMany({
+      where: { resourceType: 'PrivacyRequestRecord', resourceId: referenceId },
+    });
+    assert.ok(accountAudit.length >= 1);
+    for (const entry of accountAudit) assert.ok(!entry.detailsJson?.includes('Requesting permanent erasure'));
 
     // Sequential duplicate open request also fails with 409 CONFLICT
     const dupSeqRes = await sendRequest(
@@ -1187,6 +1196,20 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     });
     assert.equal(grievance.status, 201);
     const referenceId = grievance.body.data.referenceId as string;
+    const encryptedGrievance = await prisma.privacyRequestRecord.findUnique({ where: { referenceId } });
+    assert.ok(encryptedGrievance);
+    assert.match(encryptedGrievance!.payloadEncrypted, /^p1:/);
+    assert.ok(!encryptedGrievance!.payloadEncrypted.includes('Please review data access'));
+    const decryptedGrievance = JSON.parse(decryptPrivacyPayload(encryptedGrievance!.payloadEncrypted));
+    assert.equal(decryptedGrievance.subject, 'Please review data access');
+    const grievanceAudit = await prisma.auditLog.findMany({
+      where: { resourceType: 'PrivacyRequestRecord', resourceId: referenceId },
+    });
+    assert.ok(grievanceAudit.length >= 1);
+    for (const entry of grievanceAudit) {
+      assert.ok(!entry.detailsJson?.includes('Please review data access'));
+      assert.ok(!entry.detailsJson?.includes('personal health information'));
+    }
     const dataRights = await sendRequest(baseUrl, 'POST', '/api/v1/patient/privacy/data-rights-requests', {
       token: patient.token,
       body: {
@@ -1196,6 +1219,35 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
       },
     });
     assert.equal(dataRights.status, 201);
+    const encryptedDataRights = await prisma.privacyRequestRecord.findUnique({
+      where: { referenceId: dataRights.body.data.referenceId },
+    });
+    assert.ok(encryptedDataRights);
+    assert.match(encryptedDataRights!.payloadEncrypted, /^p1:/);
+    assert.ok(!encryptedDataRights!.payloadEncrypted.includes('Please provide a copy'));
+    const legacyPrivacyAudit = await auditService.record({
+      actorId: patient.userId,
+      action: AuditAction.PATIENT_PROFILE_UPDATED,
+      resourceType: 'PrivacyGrievanceTicket',
+      resourceId: 'GRV-LEGACY-PII',
+      details: {
+        referenceId: 'GRV-LEGACY-PII',
+        subject: 'Legacy private subject',
+        description: 'Legacy sensitive description',
+        preferredContactMobile: '9876543210',
+      },
+    });
+    assert.ok(legacyPrivacyAudit.details?.subject);
+    const legacyAuditResponse = await sendRequest(
+      baseUrl, 'GET', '/api/v1/admin/audit-logs?resourceType=PrivacyGrievanceTicket',
+      { token: opsAdmin.token }
+    );
+    assert.equal(legacyAuditResponse.status, 200);
+    const legacyAuditItem = legacyAuditResponse.body.data.items.find(
+      (item: any) => item.resourceId === 'GRV-LEGACY-PII'
+    );
+    assert.ok(legacyAuditItem);
+    assert.equal(legacyAuditItem.details, null);
     const overview = await sendRequest(baseUrl, 'GET', '/api/v1/admin/privacy/overview', { token: opsAdmin.token });
     assert.equal(overview.status, 200);
     assert.ok(overview.body.data.grievances.some((item: any) => item.referenceId === referenceId));

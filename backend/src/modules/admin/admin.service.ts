@@ -95,6 +95,12 @@ function sanitizeUser(user: UserEntity): SanitizedUserResponse {
   };
 }
 
+const LEGACY_PRIVACY_AUDIT_RESOURCE_TYPES = new Set([
+  'PrivacyAccountRequest',
+  'PrivacyDataRightsRequest',
+  'PrivacyGrievanceTicket',
+]);
+
 function sanitizeAuditDetailsObject(raw: unknown): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null;
@@ -733,7 +739,7 @@ export class AdminService {
 
     const items: SanitizedAuditLogItem[] = logs.map((log) => {
       let parsedDetails: Record<string, unknown> | null = null;
-      if (log.detailsJson) {
+      if (log.detailsJson && !LEGACY_PRIVACY_AUDIT_RESOURCE_TYPES.has(log.resourceType)) {
         try {
           parsedDetails = sanitizeAuditDetailsObject(JSON.parse(log.detailsJson));
         } catch {

@@ -10,6 +10,7 @@ import {
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { auditService } from '../../common/services/audit.service.js';
+import { decryptPrivacyPayload, encryptPrivacyPayload } from '../../common/utils/crypto.util.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import {
   prisma,
@@ -69,6 +70,9 @@ const PENDING_REFUND_STATUSES = new Set<MarketplaceRefundStatus>([
 const RESOURCE_TYPE_ACCOUNT_REQUEST = 'PrivacyAccountRequest';
 const RESOURCE_TYPE_DATA_RIGHTS_REQUEST = 'PrivacyDataRightsRequest';
 const RESOURCE_TYPE_GRIEVANCE_TICKET = 'PrivacyGrievanceTicket';
+const PRIVACY_REQUEST_ACCOUNT = 'ACCOUNT_LIFECYCLE';
+const PRIVACY_REQUEST_DATA_RIGHTS = 'DATA_RIGHTS';
+const PRIVACY_REQUEST_GRIEVANCE = 'PRIVACY_GRIEVANCE';
 
 function isNewerPrivacyGrievanceRecord(
   candidate: PrivacyGrievanceRecord,
@@ -727,6 +731,45 @@ export class PrivacyService {
     }
   }
 
+  private decryptPrivacyRecord<T>(row: { payloadEncrypted: string }): T {
+    try {
+      return JSON.parse(decryptPrivacyPayload(row.payloadEncrypted)) as T;
+    } catch {
+      throw AppError.serviceUnavailable(
+        'A protected privacy record could not be authenticated or decrypted',
+        ErrorCodes.SERVICE_UNAVAILABLE
+      );
+    }
+  }
+
+  private encryptPrivacyRecord(record: object): string {
+    return encryptPrivacyPayload(JSON.stringify(record));
+  }
+
+  private async legacyPrivacyRecords<T>(
+    resourceType: string,
+    patientUserId?: string
+  ): Promise<T[]> {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        resourceType,
+        ...(patientUserId ? { actorId: patientUserId } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const records: T[] = [];
+    for (const log of logs) {
+      if (!log.detailsJson) continue;
+      try {
+        const parsed = JSON.parse(log.detailsJson) as T & { patientUserId?: string };
+        if (!patientUserId || parsed.patientUserId === patientUserId) records.push(parsed);
+      } catch {
+        // Malformed legacy audit payloads are never returned.
+      }
+    }
+    return records;
+  }
+
   private parseAccountLifecycleRequestRecord(
     detailsJson: string | null | undefined
   ): AccountLifecycleRequestRecord | null {
@@ -751,51 +794,34 @@ export class PrivacyService {
   }
 
   private async listPatientAccountLifecycleRequestsFromDb(
-    db: Pick<DatabaseClient, 'auditLog'>,
+    db: Pick<DatabaseClient, 'privacyRequestRecord' | 'auditLog'>,
     userId: string
   ): Promise<AccountLifecycleRequestRecord[]> {
-    // Query strictly scoped to actorId: userId (never fetches global 100 records across all patients)
-    const patientInitiatedLogs = await db.auditLog.findMany({
-      where: {
-        resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-        actorId: userId,
-      },
+    const rows = await db.privacyRequestRecord.findMany({
+      where: { patientUserId: userId, requestType: PRIVACY_REQUEST_ACCOUNT },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const latest = new Map<string, AccountLifecycleRequestRecord>();
+    for (const row of rows) {
+      const record = this.decryptPrivacyRecord<AccountLifecycleRequestRecord>(row);
+      if (record.patientUserId === userId && !latest.has(record.referenceId)) {
+        latest.set(record.referenceId, record);
+      }
+    }
+    // Backward-compatible read during the controlled legacy backfill window.
+    const legacy = await db.auditLog.findMany({
+      where: { resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST, actorId: userId },
       orderBy: { createdAt: 'desc' },
     });
-
-    const latestByReference = new Map<string, AccountLifecycleRequestRecord>();
-    for (const log of patientInitiatedLogs) {
-      const parsed = this.parseAccountLifecycleRequestRecord(log.detailsJson);
-      if (!parsed || parsed.patientUserId !== userId) continue;
-      if (!latestByReference.has(parsed.referenceId)) {
-        latestByReference.set(parsed.referenceId, parsed);
+    for (const log of legacy) {
+      const record = this.parseAccountLifecycleRequestRecord(log.detailsJson);
+      if (record?.patientUserId === userId && !latest.has(record.referenceId)) {
+        latest.set(record.referenceId, record);
       }
     }
-
-    // For each referenceId owned by this patient, check if a newer status update (e.g. admin review)
-    // was recorded under resourceId = referenceId.
-    const resolvedRecords: AccountLifecycleRequestRecord[] = [];
-    for (const [referenceId, initialRecord] of latestByReference.entries()) {
-      const logsForReference = await db.auditLog.findMany({
-        where: {
-          resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-          resourceId: referenceId,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-
-      let resolved = initialRecord;
-      for (const refLog of logsForReference) {
-        const parsedLatest = this.parseAccountLifecycleRequestRecord(refLog.detailsJson);
-        if (parsedLatest && parsedLatest.patientUserId === userId) {
-          resolved = parsedLatest;
-          break;
-        }
-      }
-      resolvedRecords.push(resolved);
-    }
-
-    return resolvedRecords;
+    return Array.from(latest.values()).sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    );
   }
 
   /**
@@ -872,18 +898,27 @@ export class PrivacyService {
           updatedAt: nowIso,
         };
 
-        await tx.auditLog.create({
+        await tx.privacyRequestRecord.create({
           data: {
             id: requestId,
-            actorId: userId,
-            action: AuditAction.PATIENT_PROFILE_UPDATED,
-            resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-            resourceId: referenceId,
-            ipAddress: clientContext?.ip ?? null,
-            userAgent: clientContext?.userAgent ?? null,
-            detailsJson: JSON.stringify(record),
+            patientUserId: userId,
+            requestType: PRIVACY_REQUEST_ACCOUNT,
+            referenceId,
+            status: initialStatus,
+            payloadEncrypted: this.encryptPrivacyRecord(record),
+            createdAt: new Date(nowIso),
+            updatedAt: new Date(nowIso),
           },
         });
+        await auditService.record({
+          actorId: userId,
+          action: AuditAction.PATIENT_PROFILE_UPDATED,
+          resourceType: 'PrivacyRequestRecord',
+          resourceId: referenceId,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: { requestType: PRIVACY_REQUEST_ACCOUNT, status: initialStatus, event: 'SUBMITTED' },
+        }, tx);
 
         return record;
       });
@@ -905,88 +940,36 @@ export class PrivacyService {
    * without relying on an arbitrary take: 200 global limit.
    */
   private async findAccountLifecycleRequestByReferenceOrId(
-    db: Pick<DatabaseClient, 'auditLog'>,
+    db: Pick<DatabaseClient, 'privacyRequestRecord' | 'auditLog'>,
     referenceOrRequestId: string
   ): Promise<AccountLifecycleRequestRecord | null> {
     const normalized = referenceOrRequestId.trim();
     if (!normalized) return null;
+    const byReference = await db.privacyRequestRecord.findUnique({ where: { referenceId: normalized } });
+    if (byReference) return this.decryptPrivacyRecord<AccountLifecycleRequestRecord>(byReference);
+    const byId = await db.privacyRequestRecord.findUnique({ where: { id: normalized } });
+    if (byId) return this.decryptPrivacyRecord<AccountLifecycleRequestRecord>(byId);
 
-    // 1. Direct lookup by resourceId (referenceId e.g. ACR-DEL-XXXXXXXX)
-    const byResourceIdLogs = await db.auditLog.findMany({
+    const legacy = await db.auditLog.findMany({
       where: {
         resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
         resourceId: normalized,
       },
       orderBy: { createdAt: 'desc' },
     });
-
-    for (const log of byResourceIdLogs) {
+    for (const log of legacy) {
       const parsed = this.parseAccountLifecycleRequestRecord(log.detailsJson);
-      if (parsed) {
-        return parsed;
-      }
+      if (parsed) return parsed;
     }
-
-    // 2. Direct lookup by auditLog.id (which equals requestId on initial creation)
-    const byIdLogs = await db.auditLog.findMany({
-      where: {
-        resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-        id: normalized,
-      },
+    const legacyById = await db.auditLog.findMany({
+      where: { resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST, id: normalized },
       orderBy: { createdAt: 'desc' },
       take: 1,
     });
-
-    if (byIdLogs.length > 0) {
-      const matchedReferenceId = byIdLogs[0].resourceId;
-      if (matchedReferenceId) {
-        const latestByMatchedRef = await db.auditLog.findMany({
-          where: {
-            resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-            resourceId: matchedReferenceId,
-          },
-          orderBy: { createdAt: 'desc' },
-        });
-        for (const refLog of latestByMatchedRef) {
-          const parsed = this.parseAccountLifecycleRequestRecord(refLog.detailsJson);
-          if (parsed) {
-            return parsed;
-          }
-        }
-      }
-      const parsedById = this.parseAccountLifecycleRequestRecord(byIdLogs[0].detailsJson);
-      if (parsedById) {
-        return parsedById;
-      }
+    if (legacyById[0]) {
+      const parsed = this.parseAccountLifecycleRequestRecord(legacyById[0].detailsJson);
+      if (parsed) return parsed;
     }
-
-    // 3. Unbounded fallback scan by requestId / referenceId across RESOURCE_TYPE_ACCOUNT_REQUEST logs
-    const allAccountRequestLogs = await db.auditLog.findMany({
-      where: { resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    for (const log of allAccountRequestLogs) {
-      const parsed = this.parseAccountLifecycleRequestRecord(log.detailsJson);
-      if (!parsed) continue;
-      if (parsed.referenceId === normalized || parsed.requestId === normalized) {
-        const latestLogs = await db.auditLog.findMany({
-          where: {
-            resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-            resourceId: parsed.referenceId,
-          },
-          orderBy: { createdAt: 'desc' },
-        });
-        for (const latestLog of latestLogs) {
-          const latestParsed = this.parseAccountLifecycleRequestRecord(latestLog.detailsJson);
-          if (latestParsed) {
-            return latestParsed;
-          }
-        }
-        return parsed;
-      }
-    }
-
     return null;
   }
 
@@ -1187,17 +1170,41 @@ export class PrivacyService {
         updatedAt: nowIso,
       };
 
-      await tx.auditLog.create({
-        data: {
-          actorId: adminActor.userId,
-          action: AuditAction.PATIENT_PROFILE_UPDATED,
-          resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-          resourceId: updatedRecord.referenceId,
-          ipAddress: clientContext?.ip ?? null,
-          userAgent: clientContext?.userAgent ?? null,
-          detailsJson: JSON.stringify(updatedRecord),
-        },
+      const stored = await tx.privacyRequestRecord.findUnique({
+        where: { referenceId: updatedRecord.referenceId },
       });
+      if (stored) {
+        await tx.privacyRequestRecord.update({
+          where: { id: stored.id },
+          data: {
+            status: updatedRecord.status,
+            payloadEncrypted: this.encryptPrivacyRecord(updatedRecord),
+            updatedAt: now,
+          },
+        });
+      } else {
+        await tx.privacyRequestRecord.create({
+          data: {
+            id: updatedRecord.requestId,
+            patientUserId: updatedRecord.patientUserId,
+            requestType: PRIVACY_REQUEST_ACCOUNT,
+            referenceId: updatedRecord.referenceId,
+            status: updatedRecord.status,
+            payloadEncrypted: this.encryptPrivacyRecord(updatedRecord),
+            createdAt: new Date(updatedRecord.createdAt),
+            updatedAt: now,
+          },
+        });
+      }
+      await auditService.record({
+        actorId: adminActor.userId,
+        action: AuditAction.PATIENT_PROFILE_UPDATED,
+        resourceType: 'PrivacyRequestRecord',
+        resourceId: updatedRecord.referenceId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { requestType: PRIVACY_REQUEST_ACCOUNT, status: updatedRecord.status, event: 'REVIEWED' },
+      }, tx);
 
       return updatedRecord;
     });
@@ -1324,109 +1331,73 @@ export class PrivacyService {
   ): Promise<DataRightsRequestRecord> {
     const input = parseOrThrowValidation(createDataRightsRequestSchema, rawInput);
     await this.verifyPatientOwnershipOrThrow(userId, role, input.targetUserId, clientContext);
-
     const requestId = crypto.randomUUID();
-    const shortHash = requestId.replace(/-/g, '').slice(0, 8).toUpperCase();
-    const referenceId = `DRR-${shortHash}`;
+    const referenceId = `DRR-${requestId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const nowIso = new Date().toISOString();
-
     let status: DataRightsRequestRecord['status'] = 'SUBMITTED';
     let resolutionNotes: string | null = null;
-
     if (input.requestType === 'DATA_CORRECTION' && input.proposedCorrections) {
       await patientService.updateProfile(userId, input.proposedCorrections, clientContext);
       status = 'COMPLETED';
       resolutionNotes = `Applied requested profile corrections to fields: ${Object.keys(input.proposedCorrections).join(', ')}`;
     } else if (input.requestType === 'DATA_PORTABILITY_COPY') {
       status = 'COMPLETED';
-      resolutionNotes =
-        'Personal data export generated and made available via GET /api/v1/patient/privacy/data-export';
+      resolutionNotes = 'Personal data export generated and made available via GET /api/v1/patient/privacy/data-export';
     } else if (input.requestType === 'DATA_ERASURE') {
       const retention = await this.getAccountRetentionSummary(userId);
       const existingPatient = await prisma.patient.findUnique({ where: { userId } });
       if (existingPatient) {
         const eraseUpdates: Record<string, any> = {};
-        if (input.targetFields.includes('allergies')) {
-          eraseUpdates.allergiesJson = JSON.stringify([]);
-        }
-        if (input.targetFields.includes('emergencyContacts')) {
-          eraseUpdates.emergencyContactsJson = JSON.stringify([]);
-        }
-        if (input.targetFields.includes('importantMedicalInfo')) {
-          eraseUpdates.importantMedicalInfoJson = null;
-        }
+        if (input.targetFields.includes('allergies')) eraseUpdates.allergiesJson = JSON.stringify([]);
+        if (input.targetFields.includes('emergencyContacts')) eraseUpdates.emergencyContactsJson = JSON.stringify([]);
+        if (input.targetFields.includes('importantMedicalInfo')) eraseUpdates.importantMedicalInfoJson = null;
         if (input.targetFields.includes('address')) {
           eraseUpdates.addressLine1 = null;
           eraseUpdates.addressLine2 = null;
         }
         if (Object.keys(eraseUpdates).length > 0) {
-          await prisma.patient.update({
-            where: { userId },
-            data: eraseUpdates,
-          });
+          await prisma.patient.update({ where: { userId }, data: eraseUpdates });
         }
       }
-      status =
-        retention.completedClinicalVisitsRetainedCount > 0 ||
+      status = retention.completedClinicalVisitsRetainedCount > 0 ||
         retention.financialLedgerEntriesRetainedCount > 0
-          ? 'PARTIALLY_COMPLETED_WITH_RETENTION'
-          : 'COMPLETED';
-      resolutionNotes =
-        'Requested optional personal profile fields erased. Completed clinical visit logs and financial payment ledgers remain protected under statutory retention rules.';
+        ? 'PARTIALLY_COMPLETED_WITH_RETENTION' : 'COMPLETED';
+      resolutionNotes = 'Requested optional personal profile fields erased. Completed clinical visit logs and financial payment ledgers remain protected under statutory retention rules.';
     }
-
     const record: DataRightsRequestRecord = {
-      requestId,
-      referenceId,
-      patientUserId: userId,
-      requestType: input.requestType,
-      status,
-      targetFields: input.targetFields,
-      details: input.details,
-      resolutionNotes,
-      createdAt: nowIso,
-      updatedAt: nowIso,
+      requestId, referenceId, patientUserId: userId, requestType: input.requestType,
+      status, targetFields: input.targetFields, details: input.details, resolutionNotes,
+      createdAt: nowIso, updatedAt: nowIso,
     };
-
-    await prisma.auditLog.create({
+    await prisma.privacyRequestRecord.create({
       data: {
-        id: requestId,
-        actorId: userId,
-        action: AuditAction.PATIENT_PROFILE_UPDATED,
-        resourceType: RESOURCE_TYPE_DATA_RIGHTS_REQUEST,
-        resourceId: referenceId,
-        ipAddress: clientContext?.ip ?? null,
-        userAgent: clientContext?.userAgent ?? null,
-        detailsJson: JSON.stringify(record),
+        id: requestId, patientUserId: userId, requestType: PRIVACY_REQUEST_DATA_RIGHTS,
+        referenceId, status, payloadEncrypted: this.encryptPrivacyRecord(record),
+        createdAt: new Date(nowIso), updatedAt: new Date(nowIso),
       },
     });
-
+    await auditService.record({
+      actorId: userId, action: AuditAction.PATIENT_PROFILE_UPDATED,
+      resourceType: 'PrivacyRequestRecord', resourceId: referenceId,
+      ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+      details: { requestType: PRIVACY_REQUEST_DATA_RIGHTS, status, event: 'SUBMITTED' },
+    });
     return record;
   }
 
   async listPatientDataRightsRequests(userId: string): Promise<DataRightsRequestRecord[]> {
-    const logs = await prisma.auditLog.findMany({
-      where: {
-        actorId: userId,
-        resourceType: RESOURCE_TYPE_DATA_RIGHTS_REQUEST,
-      },
-      orderBy: { createdAt: 'desc' },
+    const rows = await prisma.privacyRequestRecord.findMany({
+      where: { patientUserId: userId, requestType: PRIVACY_REQUEST_DATA_RIGHTS },
+      orderBy: { updatedAt: 'desc' },
       take: 50,
     });
-
-    const items: DataRightsRequestRecord[] = [];
-    for (const log of logs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as DataRightsRequestRecord;
-        if (parsed.patientUserId === userId) {
-          items.push(parsed);
-        }
-      } catch {
-        // Ignore
-      }
-    }
-    return items;
+    const items = rows.map((row) => this.decryptPrivacyRecord<DataRightsRequestRecord>(row));
+    const legacy = await this.legacyPrivacyRecords<DataRightsRequestRecord>(
+      RESOURCE_TYPE_DATA_RIGHTS_REQUEST, userId
+    );
+    const seen = new Set(items.map((item) => item.referenceId));
+    for (const item of legacy) if (!seen.has(item.referenceId)) items.push(item);
+    return items.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).slice(0, 50);
   }
 
   /**
@@ -1440,68 +1411,50 @@ export class PrivacyService {
   ): Promise<PrivacyGrievanceRecord> {
     await this.verifyPatientOwnershipOrThrow(userId, role, undefined, clientContext);
     const input = parseOrThrowValidation(createPrivacyGrievanceSchema, rawInput);
-
     const grievanceId = crypto.randomUUID();
-    const shortHash = grievanceId.replace(/-/g, '').slice(0, 8).toUpperCase();
-    const referenceId = `GRV-${shortHash}`;
+    const referenceId = `GRV-${grievanceId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const nowIso = new Date().toISOString();
-
     const record: PrivacyGrievanceRecord = {
-      grievanceId,
-      referenceId,
-      patientUserId: userId,
-      category: input.category,
-      subject: input.subject,
-      description: input.description,
+      grievanceId, referenceId, patientUserId: userId, category: input.category,
+      subject: input.subject, description: input.description,
       preferredContactMobile: input.preferredContactMobile ?? null,
-      status: 'OPEN',
-      resolutionNotes: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      revision: 1,
+      status: 'OPEN', resolutionNotes: null, createdAt: nowIso, updatedAt: nowIso, revision: 1,
     };
-
-    await prisma.auditLog.create({
+    await prisma.privacyRequestRecord.create({
       data: {
-        id: grievanceId,
-        actorId: userId,
-        action: AuditAction.PATIENT_PROFILE_UPDATED,
-        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
-        resourceId: referenceId,
-        ipAddress: clientContext?.ip ?? null,
-        userAgent: clientContext?.userAgent ?? null,
-        detailsJson: JSON.stringify(record),
+        id: grievanceId, patientUserId: userId, requestType: PRIVACY_REQUEST_GRIEVANCE,
+        referenceId, status: record.status, payloadEncrypted: this.encryptPrivacyRecord(record),
+        createdAt: new Date(nowIso), updatedAt: new Date(nowIso),
       },
     });
-
+    await auditService.record({
+      actorId: userId, action: AuditAction.PATIENT_PROFILE_UPDATED,
+      resourceType: 'PrivacyRequestRecord', resourceId: referenceId,
+      ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+      details: { requestType: PRIVACY_REQUEST_GRIEVANCE, status: record.status, event: 'SUBMITTED' },
+    });
     return record;
   }
 
   async listPatientGrievances(userId: string): Promise<PrivacyGrievanceRecord[]> {
-    const logs = await prisma.auditLog.findMany({
-      where: {
-        actorId: userId,
-        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
-      },
-      orderBy: { createdAt: 'desc' },
+    const rows = await prisma.privacyRequestRecord.findMany({
+      where: { patientUserId: userId, requestType: PRIVACY_REQUEST_GRIEVANCE },
+      orderBy: { updatedAt: 'desc' },
       take: 50,
     });
-
-    const latestByReference = new Map<string, PrivacyGrievanceRecord>();
-    for (const log of logs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (parsed.patientUserId !== userId) continue;
-        const current = latestByReference.get(parsed.referenceId);
-        if (!current || isNewerPrivacyGrievanceRecord(parsed, current)) {
-          latestByReference.set(parsed.referenceId, parsed);
-        }
-      } catch {
-        // Ignore malformed historical audit entries.
-      }
+    const latest = new Map<string, PrivacyGrievanceRecord>();
+    for (const row of rows) {
+      const parsed = this.decryptPrivacyRecord<PrivacyGrievanceRecord>(row);
+      if (parsed.patientUserId === userId) latest.set(parsed.referenceId, parsed);
     }
-    return Array.from(latestByReference.values()).sort(
+    const legacy = await this.legacyPrivacyRecords<PrivacyGrievanceRecord>(
+      RESOURCE_TYPE_GRIEVANCE_TICKET, userId
+    );
+    for (const parsed of legacy) {
+      const current = latest.get(parsed.referenceId);
+      if (!current || isNewerPrivacyGrievanceRecord(parsed, current)) latest.set(parsed.referenceId, parsed);
+    }
+    return Array.from(latest.values()).sort(
       (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
     );
   }
@@ -1518,12 +1471,9 @@ export class PrivacyService {
   ): Promise<PrivacyGrievanceRecord> {
     if (adminActor.role === UserRole.FINANCE_ADMIN) {
       await auditService.record({
-        actorId: adminActor.userId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
-        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
-        resourceId: referenceOrGrievanceId,
-        ipAddress: clientContext?.ip,
-        userAgent: clientContext?.userAgent,
+        actorId: adminActor.userId, action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET, resourceId: referenceOrGrievanceId,
+        ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
         details: { reason: 'FINANCE_ADMIN_CLINICAL_FIREWALL_BLOCKED_PRIVACY_GRIEVANCE_REVIEW' },
       });
       throw AppError.forbidden(
@@ -1531,69 +1481,53 @@ export class PrivacyService {
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
     }
-    if (
-      adminActor.role !== UserRole.OPERATIONS_ADMIN &&
-      adminActor.role !== UserRole.SUPER_ADMIN
-    ) {
-      throw AppError.forbidden(
-        'Only OPERATIONS_ADMIN or SUPER_ADMIN can review patient privacy grievances',
-        ErrorCodes.INSUFFICIENT_PERMISSIONS
-      );
+    if (adminActor.role !== UserRole.OPERATIONS_ADMIN && adminActor.role !== UserRole.SUPER_ADMIN) {
+      throw AppError.forbidden('Only OPERATIONS_ADMIN or SUPER_ADMIN can review patient privacy grievances', ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
     const input = parseOrThrowValidation(adminReviewPrivacyGrievanceSchema, rawInput);
-    const logs = await prisma.auditLog.findMany({
-      where: { resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    });
-    let target: PrivacyGrievanceRecord | null = null;
-    for (const log of logs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (parsed.referenceId !== referenceOrGrievanceId && parsed.grievanceId !== referenceOrGrievanceId) {
-          continue;
+    let row = await prisma.privacyRequestRecord.findUnique({ where: { referenceId: referenceOrGrievanceId } });
+    if (!row) row = await prisma.privacyRequestRecord.findUnique({ where: { id: referenceOrGrievanceId } });
+    let target: PrivacyGrievanceRecord | null = row
+      ? this.decryptPrivacyRecord<PrivacyGrievanceRecord>(row)
+      : null;
+    if (!target) {
+      const legacy = await this.legacyPrivacyRecords<PrivacyGrievanceRecord>(RESOURCE_TYPE_GRIEVANCE_TICKET);
+      for (const item of legacy) {
+        if (item.referenceId === referenceOrGrievanceId || item.grievanceId === referenceOrGrievanceId) {
+          if (!target || isNewerPrivacyGrievanceRecord(item, target)) target = item;
         }
-        if (!target || isNewerPrivacyGrievanceRecord(parsed, target)) {
-          target = parsed;
-        }
-      } catch {
-        // Ignore malformed historical audit entries.
       }
     }
-    if (!target) {
-      throw AppError.notFound(
-        `Privacy grievance ${referenceOrGrievanceId} not found`,
-        ErrorCodes.RESOURCE_NOT_FOUND
-      );
-    }
+    if (!target) throw AppError.notFound(`Privacy grievance ${referenceOrGrievanceId} not found`, ErrorCodes.RESOURCE_NOT_FOUND);
     if (target.status === 'RESOLVED' && input.status !== 'RESOLVED') {
-      throw AppError.conflict(
-        'A resolved privacy grievance cannot be reopened through this action',
-        ErrorCodes.CONFLICT
-      );
+      throw AppError.conflict('A resolved privacy grievance cannot be reopened through this action', ErrorCodes.CONFLICT);
     }
     const previousUpdatedAt = Date.parse(target.updatedAt || target.createdAt);
-    const nextUpdatedAt = new Date(
-      Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : Date.now())
-    ).toISOString();
+    const nextUpdatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : Date.now()));
     const updatedRecord: PrivacyGrievanceRecord = {
-      ...target,
-      status: input.status,
-      resolutionNotes: input.resolutionNotes,
-      updatedAt: nextUpdatedAt,
-      revision: (target.revision ?? 0) + 1,
+      ...target, status: input.status, resolutionNotes: input.resolutionNotes,
+      updatedAt: nextUpdatedAt.toISOString(), revision: (target.revision ?? 0) + 1,
     };
-    await prisma.auditLog.create({
-      data: {
-        actorId: adminActor.userId,
-        action: AuditAction.PATIENT_PROFILE_UPDATED,
-        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
-        resourceId: updatedRecord.referenceId,
-        ipAddress: clientContext?.ip ?? null,
-        userAgent: clientContext?.userAgent ?? null,
-        detailsJson: JSON.stringify(updatedRecord),
-      },
+    if (row) {
+      await prisma.privacyRequestRecord.update({
+        where: { id: row.id },
+        data: { status: updatedRecord.status, payloadEncrypted: this.encryptPrivacyRecord(updatedRecord), updatedAt: nextUpdatedAt },
+      });
+    } else {
+      await prisma.privacyRequestRecord.create({
+        data: {
+          id: updatedRecord.grievanceId, patientUserId: updatedRecord.patientUserId,
+          requestType: PRIVACY_REQUEST_GRIEVANCE, referenceId: updatedRecord.referenceId,
+          status: updatedRecord.status, payloadEncrypted: this.encryptPrivacyRecord(updatedRecord),
+          createdAt: new Date(updatedRecord.createdAt), updatedAt: nextUpdatedAt,
+        },
+      });
+    }
+    await auditService.record({
+      actorId: adminActor.userId, action: AuditAction.PATIENT_PROFILE_UPDATED,
+      resourceType: 'PrivacyRequestRecord', resourceId: updatedRecord.referenceId,
+      ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+      details: { requestType: PRIVACY_REQUEST_GRIEVANCE, status: updatedRecord.status, event: 'REVIEWED' },
     });
     return updatedRecord;
   }
@@ -1604,93 +1538,54 @@ export class PrivacyService {
   ) {
     if (adminActor.role === UserRole.FINANCE_ADMIN) {
       await auditService.record({
-        actorId: adminActor.userId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
-        resourceType: 'AdminPrivacyOverview',
-        resourceId: 'CLINICAL_FIREWALL',
-        ipAddress: clientContext?.ip,
-        userAgent: clientContext?.userAgent,
-        details: {
-          reason: 'FINANCE_ADMIN_BLOCKED_FROM_PATIENT_PRIVACY_OVERVIEW',
-        },
+        actorId: adminActor.userId, action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'AdminPrivacyOverview', resourceId: 'CLINICAL_FIREWALL',
+        ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+        details: { reason: 'FINANCE_ADMIN_BLOCKED_FROM_PATIENT_PRIVACY_OVERVIEW' },
       });
       throw AppError.forbidden(
         'Clinical Firewall: FINANCE_ADMIN cannot access patient privacy, consent, or clinical deletion records',
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
     }
-
-    if (
-      adminActor.role !== UserRole.OPERATIONS_ADMIN &&
-      adminActor.role !== UserRole.SUPER_ADMIN
-    ) {
+    if (adminActor.role !== UserRole.OPERATIONS_ADMIN && adminActor.role !== UserRole.SUPER_ADMIN) {
       throw AppError.forbidden(
         'Only OPERATIONS_ADMIN or SUPER_ADMIN can access the privacy & account deletion review queue',
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
     }
-
-    const [accountLogs, grievanceLogs, dataRightsLogs] = await Promise.all([
-      prisma.auditLog.findMany({
-        where: { resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
-      prisma.auditLog.findMany({
-        where: { resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
-      prisma.auditLog.findMany({
-        where: { resourceType: RESOURCE_TYPE_DATA_RIGHTS_REQUEST },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
+    const rows = await prisma.privacyRequestRecord.findMany({
+      where: { requestType: { in: [PRIVACY_REQUEST_ACCOUNT, PRIVACY_REQUEST_DATA_RIGHTS, PRIVACY_REQUEST_GRIEVANCE] } },
+      orderBy: { updatedAt: 'desc' },
+      take: 300,
+    });
+    const accounts: AccountLifecycleRequestRecord[] = [];
+    const dataRights: DataRightsRequestRecord[] = [];
+    const grievances: PrivacyGrievanceRecord[] = [];
+    for (const row of rows) {
+      const payload = this.decryptPrivacyRecord<AccountLifecycleRequestRecord | DataRightsRequestRecord | PrivacyGrievanceRecord>(row);
+      if (row.requestType === PRIVACY_REQUEST_ACCOUNT) accounts.push(payload as AccountLifecycleRequestRecord);
+      else if (row.requestType === PRIVACY_REQUEST_DATA_RIGHTS) dataRights.push(payload as DataRightsRequestRecord);
+      else if (row.requestType === PRIVACY_REQUEST_GRIEVANCE) grievances.push(payload as PrivacyGrievanceRecord);
+    }
+    const [legacyAccounts, legacyDataRights, legacyGrievances] = await Promise.all([
+      this.legacyPrivacyRecords<AccountLifecycleRequestRecord>(RESOURCE_TYPE_ACCOUNT_REQUEST),
+      this.legacyPrivacyRecords<DataRightsRequestRecord>(RESOURCE_TYPE_DATA_RIGHTS_REQUEST),
+      this.legacyPrivacyRecords<PrivacyGrievanceRecord>(RESOURCE_TYPE_GRIEVANCE_TICKET),
     ]);
-
-    const latestAccountRequests = new Map<string, AccountLifecycleRequestRecord>();
-    for (const log of accountLogs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as AccountLifecycleRequestRecord;
-        if (!latestAccountRequests.has(parsed.referenceId)) {
-          latestAccountRequests.set(parsed.referenceId, parsed);
-        }
-      } catch {
-        // Ignore
+    const mergeLatest = <T extends { referenceId: string; updatedAt: string }>(primary: T[], legacy: T[]): T[] => {
+      const map = new Map<string, T>();
+      for (const item of primary) map.set(item.referenceId, item);
+      for (const item of legacy) {
+        const current = map.get(item.referenceId);
+        if (!current || Date.parse(item.updatedAt) > Date.parse(current.updatedAt)) map.set(item.referenceId, item);
       }
-    }
-
-    const latestGrievances = new Map<string, PrivacyGrievanceRecord>();
-    for (const log of grievanceLogs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        const current = latestGrievances.get(parsed.referenceId);
-        if (!current || isNewerPrivacyGrievanceRecord(parsed, current)) {
-          latestGrievances.set(parsed.referenceId, parsed);
-        }
-      } catch {
-        // Ignore
-      }
-    }
-
-    const latestDataRightsRequests = new Map<string, DataRightsRequestRecord>();
-    for (const log of dataRightsLogs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as DataRightsRequestRecord;
-        if (!latestDataRightsRequests.has(parsed.referenceId)) {
-          latestDataRightsRequests.set(parsed.referenceId, parsed);
-        }
-      } catch {
-        // Ignore malformed historical audit entries.
-      }
-    }
+      return Array.from(map.values());
+    };
     return {
-      accountLifecycleRequests: Array.from(latestAccountRequests.values()),
-      grievances: Array.from(latestGrievances.values()),
-      dataRightsRequests: Array.from(latestDataRightsRequests.values()),
+      accountLifecycleRequests: mergeLatest(accounts, legacyAccounts),
+      grievances: mergeLatest(grievances, legacyGrievances),
+      dataRightsRequests: mergeLatest(dataRights, legacyDataRights),
     };
   }
 }
