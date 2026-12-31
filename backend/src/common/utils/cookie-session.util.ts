@@ -170,6 +170,13 @@ export function clearRefreshSessionCookie(res: Response, req?: Request): void {
 /**
  * Sets both authentication session and CSRF cookies on the Express response.
  */
+/** Sets a readable, host-only CSRF cookie for cross-origin website bootstrap. */
+export function setCsrfCookie(res: Response, csrfToken: string, req?: Request): void {
+  const maxAge = parseExpiryToSeconds(env.JWT_REFRESH_EXPIRES_IN);
+  const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
+  res.append('Set-Cookie', `${NITYAAYU_CSRF_COOKIE}=${encodeURIComponent(csrfToken)}; Path=/; Max-Age=${maxAge}; SameSite=Strict${secureFlag}`);
+}
+
 export function setAuthSessionCookies(
   res: Response,
   accessToken: string,
@@ -232,54 +239,14 @@ export function verifyCsrfDoubleSubmit(
  * supplied by a direct client unless every proxy in front is proven to overwrite it.
  */
 export function verifySameOriginHeader(req: Request): boolean {
-  const directHost = req.get('host')?.trim().toLowerCase();
-  const configuredOriginHosts = new Set(
-    env.WEB_APP_ORIGIN.split(',').map((value) => {
-      try {
-        const parsed = new URL(value.trim());
-        return parsed.protocol === 'https:' || parsed.protocol === 'http:'
-          ? parsed.host.toLowerCase()
-          : '';
-      } catch {
-        return '';
-      }
-    }).filter(Boolean)
-  );
-
-  const matchesExpectedHost = (candidateHost: string): boolean => {
-    const normalized = candidateHost.trim().toLowerCase();
-    return Boolean(normalized) &&
-      (normalized === directHost || configuredOriginHosts.has(normalized));
-  };
-
-  const originHeader = req.get('origin')?.trim();
-  if (originHeader) {
-    if (originHeader === 'null') {
-      return false;
-    }
-    try {
-      const parsedOrigin = new URL(originHeader);
-      if (parsedOrigin.protocol !== 'https:' && parsedOrigin.protocol !== 'http:') {
-        return false;
-      }
-      return matchesExpectedHost(parsedOrigin.host);
-    } catch {
-      return false;
-    }
+  const expectedOrigins = new Set<string>();
+  for (const value of env.WEB_APP_ORIGIN.split(',').map((item) => item.trim()).filter(Boolean)) {
+    try { const parsed = new URL(value); if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin === value) expectedOrigins.add(parsed.origin); } catch { /* fail closed */ }
   }
-
-  const refererHeader = req.get('referer')?.trim();
-  if (refererHeader) {
-    try {
-      const parsedReferer = new URL(refererHeader);
-      if (parsedReferer.protocol !== 'https:' && parsedReferer.protocol !== 'http:') {
-        return false;
-      }
-      return matchesExpectedHost(parsedReferer.host);
-    } catch {
-      return false;
-    }
-  }
-
-  return true;
+  try { const direct = new URL(`${req.protocol}://${req.get('host')}`); if (direct.protocol === 'https:' || direct.protocol === 'http:') expectedOrigins.add(direct.origin); } catch { /* fail closed */ }
+  const origin = req.get('origin')?.trim();
+  if (origin) { if (origin === 'null') return false; try { const parsed = new URL(origin); return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin === origin && expectedOrigins.has(parsed.origin); } catch { return false; } }
+  const referer = req.get('referer')?.trim();
+  if (referer) { try { const parsed = new URL(referer); return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && expectedOrigins.has(parsed.origin); } catch { return false; } }
+  return false;
 }
