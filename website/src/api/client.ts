@@ -181,6 +181,7 @@ const refreshBrowserAccessToken = createSingleFlight(async (): Promise<BrowserRe
         errorCode: `REFRESH_HTTP_${response.status}`,
       }) };
     }
+    if (classification.csrfToken) inMemoryCsrfToken = classification.csrfToken;
     return { status: 'refreshed' };
   } catch {
     return { status: 'transient', error: new ApiClientError({
