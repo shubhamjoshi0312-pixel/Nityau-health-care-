@@ -71,16 +71,28 @@ The Phase A 27-migration candidate and Prisma schema baseline were verified on d
 
 **Fix direction:** implement one recursive sanitizer for primitives, objects and arrays; add nested-array and mixed-depth tests. Keep resource-type-specific privacy redaction even after the general sanitizer is fixed.
 
-### AUTH-SESSION-01 — Browser cookie refresh depends on same-origin API routing
-**Severity: High / deployment verification pending**
+### AUTH-SESSION-01 — Deployed website does not restore browser sessions after reload
+**Severity: High / root cause confirmed in deployed source; deployment topology still needs runtime proof**
 
-- Browser API requests use `credentials: 'same-origin'`.
-- Backend CORS intentionally does not allow credentialed cross-origin requests; cookies are SameSite=Strict.
-- Render has a `VITE_API_BASE_URL` key on the staging website, but the safe Render environment listing returns key names only, not values. The website and backend are separate Render origins.
-- If the configured API base is the separate backend origin, browser cookies will not be sent; in-memory access-token login may work until expiry, but page reload/refresh restoration will fail.
-- PR #294 remains Draft/unmerged and the earlier Chrome cookie-storage diagnostic is unresolved.
+**Read-only Render configuration and deployed-source evidence collected 2026-12-31:**
+- Render staging website service `nityaayu-website-staging` is a Static Site on branch `feat/ayuvdwar-homepage-e2e`, with build command `cd website && npm ci && npm run build`, publish path `website/dist`, and auto-deploy off. Its latest live deploy is `f58ff9baa0d9d395542983f3114c0346b867875c`.
+- Render staging backend `nityaayu-backend-staging` is a separate Web Service on branch `verify/commission-effective-window-staging`, with auto-deploy off. Its latest live deploy is `e0898b7d2f97e87a536b34cf10e0708758dae5c7`.
+- The website service has a `VITE_API_BASE_URL` environment-variable key. The safe Render environment inventory returns key names only, not values; the actual configured API base URL was not exposed.
+- In deployed website commit `f58ff9ba`, `website/src/api/client.ts` attaches the access token from volatile JavaScript memory as a Bearer token and sends fetch requests with `credentials: 'omit'`. `website/src/api/auth.api.ts` places the login/register access token only in memory. `AuthContext` calls `/auth/me` on startup, but a full page reload clears that memory token. With `credentials: 'omit'`, the browser does not send or accept the backend's session cookies for those requests. This confirms the deployed-source cause of reload session loss.
+- The deployed backend supports both Bearer tokens and the HttpOnly session cookie in `authenticateToken`; its login/register routes set cookies. The deployed website's explicit `credentials: 'omit'` therefore prevents the cookie path from restoring the website session.
+- Candidate implementation branch uses `credentials: 'same-origin'` and a rotating HttpOnly refresh-cookie flow. Its `.env.example` explicitly requires a same-origin `/api/v1/*` reverse-proxy/rewrite in staging/production. The Render service metadata does not expose a configured rewrite, and the repository root `render.yaml` defines only the backend service. Do not assume a same-origin proxy exists.
+- PR #294 (`fix/web-cookie-session-restore`, head `390f29c1d75197a980329777b35c285cb0f10307`) is a different cross-origin credentialed-CORS design: it adds `Access-Control-Allow-Credentials` and `/auth/csrf`, and the browser client uses `credentials: 'include'`. However, that PR does not implement a rotating refresh-cookie endpoint; its session cookie contains the access JWT and expires with `JWT_ACCESS_EXPIRES_IN`. It is not a complete long-lived session restoration design.
+- The staging website/backend URLs were not reachable through the available external page fetch or runtime shell, and no Chrome DevTools session was available. The actual `VITE_API_BASE_URL`, configured Render static-site rewrite rules, browser Set-Cookie acceptance, and deployed response headers remain unverified.
 
-**Disposition:** do not modify PR #294 or change cookie/CORS settings in this phase. Keep this item pending the existing browser diagnostic and exact deployment-origin verification.
+**Architecture decision required before changing source:**
+1. Same-origin API routing with a verified reverse proxy and `credentials: 'same-origin'`, or
+2. A deliberate cross-origin API design with exact-origin credentialed CORS, a compatible API custom domain/cookie SameSite policy, CSRF proof, and rotating refresh-cookie lifecycle.
+
+Do not mix these two designs. The production website origin `https://nityaayu.co.in` and backend `*.onrender.com` are not the same origin; cookie behavior must be tested for both staging and production domain arrangements.
+
+**Required browser acceptance test:** from the actual staging website origin, perform login, confirm browser accepted the HttpOnly session and refresh cookies with expected Domain/Path/Secure/SameSite/expiry, reload and restore via `/auth/me`, allow the access JWT to expire and verify refresh rotation, perform a CSRF-protected mutation, then logout and verify cookie revocation/clearing. Repeat origin checks for the intended production domain. Preserve the Android Bearer-token contract in all cases.
+
+**Disposition:** root cause in deployed frontend code is confirmed; safe replacement architecture and live browser verification remain pending. Keep PR #294 Draft/unmerged; do not change CORS/cookie settings, merge, or deploy as part of this audit.
 
 ### AUTH-JSON-01 — Browser login response includes the access token in JSON
 **Severity: Medium**
