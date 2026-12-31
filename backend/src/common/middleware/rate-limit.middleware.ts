@@ -113,13 +113,13 @@ export class AuthRateLimiter {
         data: { bucketKey: ipHash, attemptedAt: now },
       });
 
-      // Opportunistic bounded cleanup. Each instance runs it at most once per minute,
-      // and each pass removes no more than 500 expired attempt rows.
-      if (now.getTime() - this.lastCleanupAt >= 60_000) {
+      // Opportunistic bounded cleanup. Each instance runs it at most once every 30 seconds,
+      // and each pass removes no more than 1,000 expired attempt rows.
+      if (now.getTime() - this.lastCleanupAt >= 30_000) {
         const expired = await tx.rateLimitAttempt.findMany({
           where: { attemptedAt: { lt: new Date(now.getTime() - this.windowMs * 2) } },
           orderBy: { attemptedAt: 'asc' },
-          take: 500,
+          take: 1000,
           select: { id: true },
         });
         if (expired.length) {
@@ -152,8 +152,8 @@ export class AuthRateLimiter {
         ? req.body.mobile.trim().slice(0, 20)
         : 'any';
 
-    const specificKey = `${ip}:${routePath}:${mobileKey}`;
-    const ipRouteKey = `${ip}:${routePath}:__ip_aggregate__`;
+    const specificKey = JSON.stringify([ip, routePath, mobileKey]);
+    const ipRouteKey = JSON.stringify([ip, routePath, '__ip_aggregate__']);
     const ipAggregateMax = isBootstrapRoute ? this.maxAttempts : this.maxAttempts * 3;
 
     res.setHeader('X-RateLimit-Limit', String(this.maxAttempts));

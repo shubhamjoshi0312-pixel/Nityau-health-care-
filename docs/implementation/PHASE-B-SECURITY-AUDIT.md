@@ -93,10 +93,17 @@ The Phase A 27-migration candidate and Prisma schema baseline were verified on d
 ### AUTH-RATE-01 — Authentication rate limiter is process-local
 **Severity: Medium**
 
-- `AuthRateLimiter` stores buckets in an in-memory Map.
-- Limits reset on process restart and are not shared across multiple backend instances.
+**Candidate implementation committed; final PostgreSQL concurrency CI verification pending.**
 
-**Fix direction:** evaluate a zero-budget shared persistent limiter (PostgreSQL-backed atomic counters or an existing edge control) and test multi-instance behavior. Do not add paid infrastructure without separate approval.
+- Replaced the process-local Map with PostgreSQL-backed rolling-window attempt rows in `AuthRateLimitAttempt`.
+- Each attempt stores only HMAC-SHA256 pseudonyms of the IP/route/mobile key; raw IP addresses and mobile numbers are not persisted.
+- The specific and IP aggregate limits are checked and consumed in one Serializable transaction, with bounded serialization retries.
+- Bootstrap retains its IP-only aggregate policy; other routes retain the per-mobile and IP aggregate policies.
+- The limiter fails closed with 503 if shared PostgreSQL protection is unavailable.
+- Opportunistic cleanup is throttled per process and deletes at most 1,000 expired rows per pass.
+
+**Verification plan:** disposable PostgreSQL test uses two independent Prisma clients to exercise concurrent attempts, persistence across a fresh limiter instance, distinct mobile keys and rolling-window expiry. No live database migration or deployment is part of this candidate change.
+
 
 ### SEC-HEADERS-01 — Baseline headers exist, but CSP and HSTS are absent
 **Severity: Medium**
