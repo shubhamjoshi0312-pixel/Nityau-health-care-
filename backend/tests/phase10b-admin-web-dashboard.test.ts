@@ -171,6 +171,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Safe GET request works with session cookie alone
     const meRes = await request(app)
       .get('/api/v1/auth/me')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', session.cookieHeader);
     assert.equal(meRes.status, 200);
     assert.equal(meRes.body.data.role, 'SUPER_ADMIN');
@@ -178,6 +180,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // State-changing POST with cookie session but MISSING X-CSRF-Token must fail with 403
     const missingCsrfRes = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', session.cookieHeader)
       .send({
         fullName: 'Missing CSRF User',
@@ -191,6 +195,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // State-changing POST with MISMATCHED X-CSRF-Token must fail with 403
     const wrongCsrfRes = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', session.cookieHeader)
       .set(CSRF_HEADER_NAME, 'wrong-csrf-token-value-123456')
       .send({
@@ -204,6 +210,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // State-changing POST with cross-site Origin header must fail with 403
     const crossOriginRes = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', session.cookieHeader)
       .set(CSRF_HEADER_NAME, session.csrfToken)
       .set('Host', 'localhost:3000')
@@ -219,6 +227,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // State-changing POST with valid cookie + matching X-CSRF-Token + same-origin succeeds
     const validCsrfRes = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', session.cookieHeader)
       .set(CSRF_HEADER_NAME, session.csrfToken)
       .set('Host', 'localhost:3000')
@@ -247,6 +257,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Create a staff nurse
     await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -264,11 +276,15 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Both PATIENT and STAFF_NURSE must receive 403 on admin endpoints
     const patientAdminRes = await request(app)
       .get('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', buildCookieHeader(patientCookies));
     assert.equal(patientAdminRes.status, 403);
 
     const nurseAdminRes = await request(app)
       .get('/api/v1/admin/home-care/bookings')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', buildCookieHeader(nurseCookies));
     assert.equal(nurseAdminRes.status, 403);
 
@@ -294,7 +310,9 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     for (const item of rolesToProvision) {
       const res = await request(app)
         .post('/api/v1/admin/users')
-        .set('Cookie', superSession.cookieHeader)
+        .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', superSession.cookieHeader)
         .set(CSRF_HEADER_NAME, superSession.csrfToken)
         .send({ ...item, password: 'RolePassword123!' });
       assert.equal(res.status, 201);
@@ -309,11 +327,15 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // SUPPORT_ADMIN can view bookings, but CANNOT view audit logs (403)
     const supportBookings = await request(app)
       .get('/api/v1/admin/home-care/bookings')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', buildCookieHeader(supportCookies));
     assert.equal(supportBookings.status, 200);
 
     const supportAudit = await request(app)
       .get('/api/v1/admin/audit-logs')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', buildCookieHeader(supportCookies));
     assert.equal(supportAudit.status, 403);
 
@@ -380,6 +402,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Create a GDA staff member and register availability
     const createGdaRes = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -411,6 +435,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // 1. Admin lists booking queue with filter via cookie session
     const queueRes = await request(app)
       .get('/api/v1/admin/home-care/bookings?pincode=321611&status=PENDING_ASSIGNMENT&limit=10&offset=0')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(queueRes.status, 200);
     assert.equal(queueRes.body.data.items.length, 1);
@@ -419,6 +445,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // 2. Admin inspects booking detail via cookie session
     const detailRes = await request(app)
       .get(`/api/v1/admin/home-care/bookings/${bookingId}`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(detailRes.status, 200);
     assert.equal(detailRes.body.data.patientSummary.fullName, 'Ramesh Meena');
@@ -426,6 +454,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // 3. Admin queries matching candidates via cookie session
     const matchRes = await request(app)
       .get(`/api/v1/staff/home-care/matching/${bookingId}`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(matchRes.status, 200);
     assert.equal(matchRes.body.data.candidates.length, 1);
@@ -434,6 +464,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // 4. Admin dispatches assignment via cookie + CSRF session
     const assignRes = await request(app)
       .post('/api/v1/staff/home-care/assignments')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -450,6 +482,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
 
     const createStaff = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -463,6 +497,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Self-deactivation must fail with 409 CONFLICT
     const selfDeactivate = await request(app)
       .patch(`/api/v1/admin/users/${adminSession.user.id}/status`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -474,6 +510,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Deactivating staff user with valid reason succeeds and writes audit log
     const statusRes = await request(app)
       .patch(`/api/v1/admin/users/${staffId}/status`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -486,6 +524,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Verify audit log query returns the status update record
     const auditRes = await request(app)
       .get(`/api/v1/admin/audit-logs?resourceType=User&resourceId=${staffId}`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(auditRes.status, 200);
     assert.ok(auditRes.body.data.items.length >= 1);
@@ -500,6 +540,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
 
     const logoutRes = await request(app)
       .post('/api/v1/auth/logout')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken);
     assert.equal(logoutRes.status, 200);
@@ -521,6 +563,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Replaying the old cookie after logout must fail with 401 INVALID_TOKEN
     const replayRes = await request(app)
       .get('/api/v1/auth/me')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(replayRes.status, 401);
     assert.equal(replayRes.body.error.code, 'INVALID_TOKEN');
