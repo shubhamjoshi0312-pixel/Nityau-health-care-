@@ -14,6 +14,8 @@ import {
   CSRF_HEADER_NAME,
   verifyCsrfDoubleSubmit,
   verifySameOriginHeader,
+  generateCsrfToken,
+  setCsrfCookie,
 } from '../../common/utils/cookie-session.util.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
@@ -23,8 +25,22 @@ export const authRouter = Router();
 
 /** Refresh cookies are browser-only; Android continues using its bearer-token contract. */
 function isBrowserSessionRequest(req: AuthenticatedRequest): boolean {
-  return Boolean(req.get('origin') || req.get('sec-fetch-site'));
+  return Boolean(req.get('origin') && verifySameOriginHeader(req));
 }
+function browserSafeSessionResult<T extends { accessToken?: string }>(result: T): Omit<T, 'accessToken'> {
+  const { accessToken: _accessToken, ...safeResult } = result;
+  return safeResult;
+}
+authRouter.get('/csrf', (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    if (!req.get('origin') || !verifySameOriginHeader(req)) throw AppError.forbidden('CSRF bootstrap origin is not allowed', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    const csrfToken = generateCsrfToken();
+    setCsrfCookie(res, csrfToken, req);
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    sendSuccess(res, { csrfToken }, 200);
+  } catch (err) { next(err); }
+});
 
 
 /**
@@ -45,7 +61,7 @@ authRouter.post(
         const refresh = await authService.createRefreshSession(result.user.id);
         setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
       }
-      sendSuccess(res, result, 201);
+      sendSuccess(res, isBrowserSessionRequest(req) ? browserSafeSessionResult(result) : result, 201);
     } catch (err) {
       next(err);
     }
@@ -72,7 +88,7 @@ authRouter.post(
         const refresh = await authService.createRefreshSession(result.user.id);
         setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
       }
-      sendSuccess(res, result, 200);
+      sendSuccess(res, isBrowserSessionRequest(req) ? browserSafeSessionResult(result) : result, 200);
     } catch (err) {
       next(err);
     }
@@ -106,11 +122,7 @@ authRouter.post(
       });
       setAuthSessionCookies(res, result.accessToken, req);
       setRefreshSessionCookie(res, result.rawToken, result.expiresAt, req);
-      sendSuccess(res, {
-        user: result.user,
-        accessToken: result.accessToken,
-        expiresIn: result.expiresIn,
-      }, 200);
+      sendSuccess(res, { user: result.user, expiresIn: result.expiresIn }, 200);
     } catch (err) {
       next(err);
     }
