@@ -239,6 +239,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocumentShare: new Map(),
     medicalDocumentAccessLog: new Map(),
     labSampleTracking: new Map(),
+    privacyRequestRecord: new Map(),
   };
 
   /**
