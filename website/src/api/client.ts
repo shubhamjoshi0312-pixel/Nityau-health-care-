@@ -327,7 +327,8 @@ export async function apiRequest<T>(
         if (inMemoryAccessToken) {
           headers.Authorization = `Bearer ${inMemoryAccessToken}`;
         }
-        if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
+        const retryCsrfToken = inMemoryCsrfToken || csrfToken;
+        if (method !== 'GET' && retryCsrfToken) headers['X-CSRF-Token'] = retryCsrfToken;
         const retryController = new AbortController();
         const retryTimer = window.setTimeout(() => retryController.abort(), 75000);
         try {
