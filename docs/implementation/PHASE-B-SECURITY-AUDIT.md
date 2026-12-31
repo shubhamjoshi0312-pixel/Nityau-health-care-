@@ -105,6 +105,7 @@ The Phase A 27-migration candidate and Prisma schema baseline were verified on d
 
 **CI evidence**
 - Backend CI #1203 — run `52893957274`, commit `502f8c2d6a18890319fef5bf2e12964d70634119`: disposable PostgreSQL migrations, Prisma Client generation, full backend automated tests including AUTH-RATE-01 PostgreSQL tests, key-namespace collision regression, and TypeScript/backend build all passed.
+- Final retry/backoff revision: Backend CI run `52894705780`, commit `67aa24df00834e32943e6deab5c08906e732d5a8` passed. Its log confirms both PostgreSQL AUTH-RATE-01 tests passed, including two-client concurrent enforcement and rolling-window expiry; full suite reported 179 passed, 0 failed, followed by a successful backend build.
 - PostgreSQL test used two independent Prisma clients and verified concurrent limit enforcement (one request allowed, one rejected), persistence across a fresh limiter instance, distinct mobile keys within the IP aggregate allowance, and rolling-window expiry.
 - Migration baseline #37 — run `52892489659`: fresh install and upgrade simulation passed with 29 successful migrations and no schema drift.
 
