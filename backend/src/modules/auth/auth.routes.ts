@@ -120,9 +120,9 @@ authRouter.post(
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
       });
-      setAuthSessionCookies(res, result.accessToken, req);
+      const csrfToken = setAuthSessionCookies(res, result.accessToken, req);
       setRefreshSessionCookie(res, result.rawToken, result.expiresAt, req);
-      sendSuccess(res, { user: result.user, expiresIn: result.expiresIn }, 200);
+      sendSuccess(res, { user: result.user, expiresIn: result.expiresIn, csrfToken }, 200);
     } catch (err) {
       next(err);
     }
