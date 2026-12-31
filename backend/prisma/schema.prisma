@@ -1068,8 +1068,8 @@ model PaymentLedgerEntry {
   gatewayEventId           String?                     @unique
   gatewaySignatureVerified Boolean                     @default(false)
   verificationStatus       PaymentVerificationStatus   @default(PENDING)
-  submittedByUserId        String
-  submittedByUser          User                        @relation("PaymentSubmittedByUser", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  submittedByUserId        String?
+  submittedByUser          User?                       @relation("PaymentSubmittedByUser", fields: [submittedByUserId], references: [id], onDelete: Restrict)
   verifiedByAdminUserId    String?
   verifiedByAdminUser      User?                       @relation("PaymentVerifiedByAdmin", fields: [verifiedByAdminUserId], references: [id], onDelete: Restrict)
   verifiedAt               DateTime?                   @db.Timestamptz(3)
@@ -1192,7 +1192,7 @@ model PartnerSettlementLedger {
   initialPartnerPayablePaise Int
   refundDeductionPaise       Int                         @default(0)
   finalPartnerPayablePaise   Int
-  settlementStatus           MarketplaceSettlementStatus @default(HELD_IN_ESCROW)
+  settlementStatus           MarketplaceSettlementStatus @default(HELD_DISPUTE_WINDOW)
   eligibleForPayoutAt        DateTime?                   @db.Timestamptz(3)
   payoutRequestId            String?
   payoutRequest              PartnerPayoutRequest?       @relation(fields: [payoutRequestId], references: [id], onDelete: Restrict)
