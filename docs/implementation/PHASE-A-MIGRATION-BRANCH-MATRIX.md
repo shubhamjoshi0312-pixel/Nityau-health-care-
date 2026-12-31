@@ -190,3 +190,20 @@ The introspected Prisma schema was uploaded as a short-lived workflow artifact `
 - Prisma model vs migration/schema representation: **BLOCKED — review required**
 
 Do not apply the generated diff, alter live schemas, run production/staging migrations, or proceed to Security Hardening until every destructive-looking difference is classified against the checked-in schema, migration SQL, and application usage. In particular, preserve booking/payment/refund/payout audit/history columns and all medical-document relations. No live DB or production changes were made by this run.
+
+
+## Prisma schema reconciliation — first additive preservation patch
+
+A field-by-field comparison of the disposable database's introspected schema against the checked-in Prisma model confirmed that the database contains historical columns and relations omitted from the Prisma model. The generated diff would therefore have dropped live data-bearing fields if applied.
+
+The candidate branch now restores the omitted model representation without applying any SQL:
+- Booking completion confirmer and booking version.
+- Medical-document relations to Patient, User, PartnerProfile and MarketplaceBooking, plus inverse relations.
+- Medical-document access-log and share recipient relations.
+- Partner availability, profile, service, payout, recovery and settlement version/supersession fields.
+- Partner service-price history's legacy `reason` column.
+- Payment webhook signature timestamp, processing status and received timestamp.
+- Refund reserve account creation/version fields.
+- Refund reconciliation actor, timestamp, reason and version fields.
+
+This patch is a **schema-only preservation change**. It does not remove columns, rewrite data, apply migrations, or touch a live database. It is not yet verified by CI at this commit. The next pass must run Prisma validation and repeat fresh/upgrade schema-diff diagnostics, then reconcile remaining type/default/index/foreign-key differences before Phase A can pass.
