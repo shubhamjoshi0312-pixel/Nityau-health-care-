@@ -150,22 +150,22 @@ Every fix must include backend, database, admin/website/Android contract impact 
 ## Current-branch revalidation after Phase A — 2026-12-31
 
 **Source code baseline audited:** `3c617fcedcbc324e17474634df42f97e125c0440` (the latest code commit; subsequent commits on this branch are documentation-only).  
-**Current branch head at audit update:** `5733fca7e5219f1970baad0d932fa9c2afe8163b`.  
+**Current branch head at audit update:** `24c235f5389111f66c4a7635efab839629bf2229` (documentation update; latest verified code commit `502f8c2d6a18890319fef5bf2e12964d70634119`).  
 **Phase A evidence:** Migration Baseline #32 and Backend CI #1181 both completed successfully on the code baseline; 27-migration fresh install and 15-to-27 upgrade simulation passed, Prisma drift SQL was empty, backend tests and TypeScript build passed.
 
 ### Revalidated findings and corrected status
 
 | Finding | Current status | Evidence / remaining work |
 |---|---|---|
-| SEC-04 — Support Admin PHI response | **PARTIALLY FIXED** | Backend `sanitizeBooking()` now excludes decrypted address and clinical notes for both FINANCE_ADMIN and SUPPORT_ADMIN. API tests assert both fields and encrypted source fields are absent. However the actual embedded dashboard JavaScript in `backend/src/web/admin/admin-dashboard.assets.ts` still computes `canViewClinicalDetails: !isFinanceOnly`, so SUPPORT_ADMIN UI capability disagrees with the TypeScript capability helper and backend. Correct the embedded UI capability and add an asset-level regression test. Backend response currently fails closed. |
+| SEC-04 — Support Admin PHI response | **CI-VERIFIED IN CANDIDATE** | Backend `sanitizeBooking()` excludes decrypted address and clinical notes for FINANCE_ADMIN and SUPPORT_ADMIN. Embedded dashboard JavaScript capability was aligned with the backend and TypeScript helper. Asset-level regression tests cover the served `/admin/app.js` and capability helper. No deployment. |
 | SEC-02 — Refund idempotency replay | **FIXED IN CANDIDATE** | `RefundRequest.requestFingerprint` is added by forward migration `20261230000000_refund_request_payload_fingerprint`. Service fingerprint binds booking, requester, amount, allocation mode, explicit split values and reason. Replay requires the same requester and fingerprint. Tests cover same-payload replay, changed-payload replay, cross-requester and cross-booking attempts. |
 | SEC-03 — Dispute resolution guard | **FIXED IN CANDIDATE** | Resolution checks active state and uses conditional `updateMany` from OPEN/UNDER_ADMIN_REVIEW; a second resolution returns 409. Metadata-only resolution audit event is recorded. Marketplace test covers duplicate resolution rejection. |
 | DB-01 — One active dispute per booking | **FIXED IN CANDIDATE** | Forward migration `20261230010000_one_active_dispute_per_booking` creates partial unique index `ServiceDisputeTicket_one_active_per_booking_key` for OPEN/UNDER_ADMIN_REVIEW. Service pre-checks active ticket and maps unique conflict to 409. Tests cover duplicate and concurrent creation; disposable PostgreSQL confirms the index exists. |
 | SEC-06 — Privacy workflow PII in AuditLog | **IMPLEMENTED AND CI-VERIFIED ON CANDIDATE — LIVE CUTOVER PENDING** | New writes for account lifecycle, data-rights and grievances use `PrivacyRequestRecord` with AES-256-GCM application-layer payload encryption and an independent `PRIVACY_DATA_ENCRYPTION_KEY`. AuditLog receives metadata only. Generic audit API masks legacy privacy resource payloads. A dry-run-first legacy backfill script is included. Schema migration, generated Prisma Client, 176 backend tests, PostgreSQL integration and TypeScript build pass on the exact candidate commit. The disposable schema drift SQL is empty. No dry-run or apply has been run against staging/production; provision the independent key, review a read-only dry run and complete a separately approved backfill before live cutover. |
-| AUDIT-ARRAY-01 — Recursive audit redaction | **OPEN — MEDIUM** | Both `audit.service.ts` and `admin.service.ts` recurse into plain objects but explicitly pass arrays through unchanged. Nested sensitive keys inside array items can bypass redaction. Add one shared recursive sanitizer and mixed-depth array tests; keep privacy resource-specific filtering. |
+| AUDIT-ARRAY-01 — Recursive audit redaction | **CI-VERIFIED IN CANDIDATE** | Shared `sanitizeAuditPayload()` recursively traverses nested objects and arrays for write-time and read-time audit redaction. Mixed-depth array regression tests passed in Backend CI #1192 (run `52882707492`). |
 | AUTH-JSON-01 — Access token in browser JSON | **OPEN — MEDIUM** | Current register/login/refresh route handlers set session cookies but still pass the complete auth result, including `accessToken`, into `sendSuccess`. Preserve native Android token response; browser response should become cookie-only only after session restore is proven. |
-| AUTH-RATE-01 — Process-local auth rate limit | **OPEN — MEDIUM** | `AuthRateLimiter` still stores timestamp buckets in an in-memory `Map`, so limits are not shared across instances and reset on restart. Design a zero-budget shared atomic limiter (PostgreSQL or existing edge control) and verify multi-instance behavior; no paid service. |
-| SEC-HEADERS-01 — CSP/HSTS | **OPEN — MEDIUM** | Current global middleware still sets nosniff, frame denial, Referrer-Policy and Permissions-Policy only. CSP and HSTS are absent. A compatible policy must be derived from the actual served admin HTML and patient app origins; preserve camera/microphone/geolocation required by consultation and location flows. |
+| AUTH-RATE-01 — Shared authentication rate limit | **CI-VERIFIED IN CANDIDATE — LIVE CUTOVER PENDING** | PostgreSQL-backed `AuthRateLimitAttempt` rows, HMAC-pseudonymized keys, Serializable transactions with jittered bounded retries, fail-closed storage errors, bounded cleanup. Backend CI #1203 (run `52893957274`) passed in-memory and two-independent-client PostgreSQL tests, rolling-window expiry and build. No live migration/deployment. |
+| SEC-HEADERS-01 — CSP/HSTS | **PARTIALLY VERIFIED — MEDIUM** | Admin response has strict CSP and frame protections. Global API headers include nosniff, frame denial, Referrer-Policy and Permissions-Policy. HSTS and deployed patient static-site headers remain unverified; do not add CSP/HSTS or alter media/location permissions until actual deployed headers and asset origins are confirmed. |
 | AUTH-SESSION-01 — Browser refresh/cookie origin | **PENDING — HIGH / DEPLOYMENT VERIFICATION** | The original same-origin routing and cookie-storage diagnostic remains unresolved; PR #294 remains Draft/unmerged. Do not change CORS, cookie policy, API base, PR #294 or deployment configuration in this audit. Verify actual origin routing and browser cookie behavior before changing the JSON token contract. |
 
 ### Controls reconfirmed in current source
@@ -177,13 +177,13 @@ Every fix must include backend, database, admin/website/Android contract impact 
 - Audit sanitizers still do not recursively traverse arrays; privacy workflow records still use direct AuditLog payload storage.
 - Browser auth routes still return accessToken in JSON despite setting cookies; native Android compatibility remains an explicit constraint.
 
-### Revised Phase B implementation order — audit complete, fixes not started
+### Revised Phase B implementation order — candidate fixes and remaining verification
 
 1. **SEC-06:** design and implement dedicated encrypted privacy request storage; define role access; plan safe historical backfill/redaction. Production backfill remains separately gated.
 2. **AUDIT-ARRAY-01:** consolidate recursive redaction for objects and arrays; cover all audit-log response paths.
 3. **SEC-04 residual:** align the embedded Admin dashboard Support Admin capability with the backend and TypeScript helper; add asset-level and API regression tests.
 4. **SEC-HEADERS-01:** derive CSP/HSTS from actual served origins/assets and required media/location permissions; test admin and patient workflows.
-5. **AUTH-RATE-01:** implement shared zero-budget limiter with atomic counters and multi-instance tests.
+5. **AUTH-RATE-01:** candidate implementation and CI verification complete; live cutover remains separately gated.
 6. **AUTH-SESSION-01:** resume the existing PR #294 browser diagnostic only; do not alter its branch/PR or deployment settings without a separate approved change plan.
 7. **AUTH-JSON-01:** after session restore is proven, split browser cookie-only and native Android token response contracts; add client contract tests.
 
