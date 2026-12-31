@@ -366,6 +366,13 @@ export async function apiRequest<T>(
       payload = null;
     }
 
+    if (payload?.success && payload.data && typeof payload.data === 'object') {
+      const returnedCsrf = (payload.data as { csrfToken?: unknown }).csrfToken;
+      if (typeof returnedCsrf === 'string' && returnedCsrf.length >= 32) {
+        inMemoryCsrfToken = returnedCsrf;
+      }
+    }
+
     if (!response.ok || !payload || payload.success === false) {
       if (response.status === 401) {
         clearInMemorySession();
