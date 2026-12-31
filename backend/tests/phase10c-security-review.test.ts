@@ -142,6 +142,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
     const expiredRes = await request(app)
       .get('/api/v1/auth/me')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', `${NITYAAYU_SESSION_COOKIE}=${encodeURIComponent(expiredJwt)}`);
     assert.equal(expiredRes.status, 401);
     assert.equal(expiredRes.body.error.code, 'TOKEN_EXPIRED');
@@ -157,6 +159,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     // 2. Provision a staff nurse, log in via cookie, deactivate her, and verify her cookie is rejected + cleared
     const createNurse = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -175,12 +179,16 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
     await request(app)
       .patch(`/api/v1/admin/users/${nurseId}/status`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({ isActive: false, reason: 'Security review deactivation test' });
 
     const deactivatedCookieRes = await request(app)
       .get('/api/v1/auth/me')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', nurseCookieHeader);
     assert.equal(deactivatedCookieRes.status, 401);
     const deactivatedClearHeaders = deactivatedCookieRes.headers['set-cookie'] as unknown as string[];
@@ -306,6 +314,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     // Create two GDA staff members
     const gda1Create = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -316,6 +326,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       });
     const gda2Create = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -365,6 +377,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     // A. Mismatched availability slot (wrong date/shift) must be rejected with 409 CONFLICT
     const mismatchDispatch = await request(app)
       .post('/api/v1/staff/home-care/assignments')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -379,7 +393,9 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     const [concurrentSlotA, concurrentSlotB] = await Promise.all([
       request(app)
         .post('/api/v1/staff/home-care/assignments')
-        .set('Cookie', adminSession.cookieHeader)
+        .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', adminSession.cookieHeader)
         .set(CSRF_HEADER_NAME, adminSession.csrfToken)
         .send({
           bookingId: booking1Id,
@@ -388,7 +404,9 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
         }),
       request(app)
         .post('/api/v1/staff/home-care/assignments')
-        .set('Cookie', adminSession.cookieHeader)
+        .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', adminSession.cookieHeader)
         .set(CSRF_HEADER_NAME, adminSession.csrfToken)
         .send({
           bookingId: booking2Id,
@@ -407,6 +425,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
     const duplicateBookingOffer = await request(app)
       .post('/api/v1/staff/home-care/assignments')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken)
       .send({
@@ -419,6 +439,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     // D. Matching query for unassignedBookingId must exclude GDA 1 (already has active OFFERED slot) and return only GDA 2
     const matchRes = await request(app)
       .get(`/api/v1/staff/home-care/matching/${unassignedBookingId}`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(matchRes.status, 200);
     assert.equal(matchRes.body.data.candidates.length, 1);
@@ -485,6 +507,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     // Queue list redacts free-text patientNotes, careRequirements, and street address line
     const queueRes = await request(app)
       .get('/api/v1/admin/home-care/bookings?limit=10&offset=0')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(queueRes.status, 200);
     assert.equal(queueRes.body.data.items[0].patientNotes, null);
@@ -499,6 +523,8 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     // Single booking detail endpoint returns full street address and clinical notes for dispatch
     const detailRes = await request(app)
       .get(`/api/v1/admin/home-care/bookings/${bookingId}`)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(detailRes.status, 200);
     assert.equal(
