@@ -26,7 +26,6 @@ export class AuthRateLimiter {
   }
 
   resetForTests(): void {
-    this.buckets.clear();
     this.customWindowMs = undefined;
     this.customMaxAttempts = undefined;
   }
