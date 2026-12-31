@@ -52,31 +52,21 @@ export function createApp(): Express {
   const proxyHops = env.TRUST_PROXY_HOPS;
   app.set('trust proxy', proxyHops > 0 ? proxyHops : false);
 
-  // Exact-origin CORS for the separately hosted patient website. No wildcard origins
-  // or cross-origin credentialed CORS; same-origin browser sessions use memory-only access
-  // Bearer tokens plus a narrowly scoped HttpOnly refresh cookie.
+  // Exact-origin credentialed CORS for the separately hosted website.
   app.use((req, res, next) => {
-    const allowedOrigins = env.WEB_APP_ORIGIN
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean);
+    const allowedOrigins = env.WEB_APP_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean)
+      .flatMap((value) => { try { const parsed = new URL(value); return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin === value ? [parsed.origin] : []; } catch { return []; } });
     const requestOrigin = req.header('Origin');
     const isAllowedOrigin = Boolean(requestOrigin && allowedOrigins.includes(requestOrigin));
     if (requestOrigin && isAllowedOrigin) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
       res.setHeader('Access-Control-Max-Age', '600');
     }
-    if (req.method === 'OPTIONS') {
-      if (!isAllowedOrigin) {
-        res.sendStatus(403);
-        return;
-      }
-      res.sendStatus(204);
-      return;
-    }
+    if (req.method === 'OPTIONS') { if (!isAllowedOrigin) { res.sendStatus(403); return; } res.sendStatus(204); return; }
     next();
   });
 
