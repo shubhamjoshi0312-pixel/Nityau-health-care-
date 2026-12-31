@@ -219,3 +219,10 @@ The remaining diagnostic diff was then classified further:
 - Remaining diff includes timestamp precision and varchar/text length declarations, timestamp/update defaults, index definitions/names, and the reserve-account FK being dropped/recreated around a key-type difference. These are not to be applied as generated SQL. They require per-column and per-index reconciliation, with special care around actual data lengths and historical timestamps.
 
 A follow-up disposable CI run was triggered on the corrected schema commit `ae54a9e83f3ef6e592d90a631d3c46e3803bd54b`. Its final result must be recorded before this phase can advance. Phase A remains **BLOCKED** until the residual model/database diff is zero or each intentional difference is explicitly documented and safely represented without destructive SQL.
+
+
+## Current reconciliation checkpoint — 2026-12-31
+
+A schema-only reconciliation patch is prepared on the implementation branch. It restores source-migration defaults, CP45 timestamp precision and bounded varchar declarations, reserve FK key typing, original CP45 indexes, and unchanged index names. The detailed field/index decisions are recorded in [PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md](./PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md).
+
+The patch is not yet validated by CI. The next gate is Prisma format/validation plus the fresh-install and deployed-baseline upgrade diagnostic on the exact candidate commit. Do not treat this checkpoint as Phase A completion. No live database, deployment, merge, or release was changed.

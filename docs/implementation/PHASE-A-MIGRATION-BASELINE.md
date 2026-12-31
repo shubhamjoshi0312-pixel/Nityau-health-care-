@@ -58,3 +58,10 @@ This is a material migration-history divergence. The Main DDL files must not be 
 - Confirm production database mapping without reading or exposing secret values.
 
 **No runtime tests were executed while preparing this document.**
+
+
+## Current schema reconciliation checkpoint — 2026-12-31
+
+The original migration SQL has now been mapped against the residual 326-line diagnostic diff. High-risk differences include password and refund defaults, commission scope default, booking financial defaults, updatedAt defaults, CP45 timestamp precision, bounded VARCHAR lengths, reserve-account key typing, and eight original indexes whose column sets had been changed in the candidate model. A schema-only correction has been prepared; see [PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md](./PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md).
+
+The schema correction still requires Prisma validation and fresh/upgrade disposable PostgreSQL comparison. No diagnostic SQL was applied. No live database, migration ledger, deployment, or production configuration was changed. Phase A remains blocked.

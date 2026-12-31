@@ -434,8 +434,8 @@ enum ReserveLedgerEntryType {
 model User {
   id                                    String                        @id @default(uuid())
   mobile                                String                        @unique
-  passwordHash                          String
-  passwordSalt                          String
+  passwordHash                          String @default("")
+  passwordSalt                          String @default("")
   role                                  String
   fullName                              String?
   isActive                              Boolean                       @default(true)
@@ -489,7 +489,7 @@ model User {
   secondApprovedRecoveryWaivers         PartnerRecoveryLedger[]       @relation("RecoveryWaiverSecondApprovedByAdmin")
   recordedRecoveryDeductions            PartnerRecoveryDeduction[]    @relation("RecoveryDeductionRecordedByAdmin")
   createdAt                             DateTime                      @default(now())
-  updatedAt                             DateTime                      @updatedAt
+  updatedAt                             DateTime                      @default(now()) @updatedAt
 
   @@index([role, isActive])
   MarketplaceBooking_MarketplaceBooking_completionConfirmedByUserIdToUser MarketplaceBooking[] @relation("MarketplaceBooking_completionConfirmedByUserIdToUser")
@@ -542,7 +542,7 @@ model Patient {
   consultationEncounters      ConsultationEncounter[]
   marketplaceBookings         MarketplaceBooking[]
   createdAt                   DateTime             @default(now())
-  updatedAt                   DateTime             @updatedAt
+  updatedAt                   DateTime             @default(now()) @updatedAt
 
   @@index([city, pincode])
   MedicalDocument                 MedicalDocument[]
@@ -563,7 +563,7 @@ model PatientConsent {
   marketplaceBookings MarketplaceBooking[]
   consultationEncounters ConsultationEncounter[]
   createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  updatedAt           DateTime             @default(now()) @updatedAt
 
   @@unique([patientUserId, purpose])
   @@index([patientUserId, isGranted])
@@ -596,7 +596,7 @@ model HomeCareBooking {
   cancelledAt        DateTime?
   assignments        HomeCareAssignment[]
   createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
+  updatedAt          DateTime              @default(now()) @updatedAt
 
   @@index([patientUserId, status])
   @@index([serviceDate, serviceType, shiftType, status])
@@ -619,7 +619,7 @@ model StaffAvailability {
   cancelledAt        DateTime?
   assignments        HomeCareAssignment[]
   createdAt          DateTime                @default(now())
-  updatedAt          DateTime                @updatedAt
+  updatedAt          DateTime                @default(now()) @updatedAt
 
   @@unique([staffUserId, serviceDate, shiftType])
   @@index([serviceDate, serviceType, shiftType, status])
@@ -649,7 +649,7 @@ model HomeCareAssignment {
   attendance       HomeCareAttendance?
   careTasks        HomeCareCareTask[]
   createdAt        DateTime                 @default(now())
-  updatedAt        DateTime                 @updatedAt
+  updatedAt        DateTime                 @default(now()) @updatedAt
 
   @@unique([bookingId, staffUserId])
   @@index([staffUserId, status])
@@ -670,7 +670,7 @@ model HomeCareAttendance {
   startedAt         DateTime?
   completedAt       DateTime?
   createdAt         DateTime              @default(now())
-  updatedAt         DateTime              @updatedAt
+  updatedAt         DateTime              @default(now()) @updatedAt
 
   @@index([staffUserId, status])
 }
@@ -690,7 +690,7 @@ model HomeCareCareTask {
   startedAt         DateTime?
   completedAt       DateTime?
   createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  updatedAt         DateTime           @default(now()) @updatedAt
 
   @@index([assignmentId, status])
 }
@@ -716,24 +716,24 @@ model PartnerProfile {
   userId                      String                     @unique
   user                        User                       @relation("PartnerUser", fields: [userId], references: [id], onDelete: Restrict)
   partnerCategory             PartnerCategory
-  displayName                 String
-  legalBusinessName           String?
+  displayName                 String @db.VarChar(120)
+  legalBusinessName           String? @db.VarChar(160)
   registrationNumberEncrypted String
-  licenseNumberHash           String                     @unique
-  licenseNumberMasked         String
-  licenseAuthority            String
-  licenseExpiryDate           DateTime                   @db.Timestamptz(3)
-  qualificationSummary        String
+  licenseNumberHash           String                     @unique @db.VarChar(64)
+  licenseNumberMasked         String @db.VarChar(32)
+  licenseAuthority            String @db.VarChar(120)
+  licenseExpiryDate           DateTime                   @db.Timestamptz(6)
+  qualificationSummary        String @db.VarChar(300)
   yearsOfExperience           Int                        @default(0)
-  serviceCity                 String
-  servicePincode              String
+  serviceCity                 String @db.VarChar(80)
+  servicePincode              String @db.VarChar(10)
   serviceRadiusKm             Int                        @default(10)
   clinicAddressEncrypted      String?
   verificationStatus          PartnerVerificationStatus  @default(DRAFT)
   verifiedByAdminUserId       String?
   verifiedByAdminUser         User?                      @relation("PartnerVerifiedByAdmin", fields: [verifiedByAdminUserId], references: [id], onDelete: Restrict)
-  verifiedAt                  DateTime?                  @db.Timestamptz(3)
-  rejectionReason             String?
+  verifiedAt                  DateTime?                  @db.Timestamptz(6)
+  rejectionReason             String? @db.VarChar(500)
   isPubliclyListed            Boolean                    @default(false)
   isAcceptingBookings         Boolean                    @default(false)
   weeklyScheduleJson          String?
@@ -747,14 +747,16 @@ model PartnerProfile {
   settlements                 PartnerSettlementLedger[]
   payoutRequests              PartnerPayoutRequest[]
   recoveryLedgers             PartnerRecoveryLedger[]
-  createdAt                   DateTime                   @default(now()) @db.Timestamptz(3)
-  updatedAt                   DateTime                   @updatedAt @db.Timestamptz(3)
+  createdAt                   DateTime                   @default(now()) @db.Timestamptz(6)
+  updatedAt                   DateTime                   @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@index([partnerCategory, verificationStatus, isPubliclyListed])
   @@index([serviceCity, servicePincode])
   version                         Int                        @default(1)
   MedicalDocument                 MedicalDocument[]
   MedicalDocumentShare            MedicalDocumentShare[]
+  @@index([partnerCategory, verificationStatus, isPubliclyListed, serviceCity], map: "PartnerProfile_category_status_city_idx")
+  @@index([servicePincode], map: "PartnerProfile_servicePincode_idx")
 }
 
 model PartnerCredentialDocument {
@@ -805,55 +807,57 @@ model PartnerPayoutAccount {
   partnerProfileId        String
   partnerProfile          PartnerProfile                  @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
   payoutMethod            PayoutMethodType
-  beneficiaryName         String
+  beneficiaryName         String @db.VarChar(120)
   accountDetailsEncrypted String
-  accountDestinationHash  String
-  maskedDestination       String
+  accountDestinationHash  String @db.VarChar(64)
+  maskedDestination       String @db.VarChar(40)
   verificationStatus      PayoutAccountVerificationStatus @default(PENDING_VERIFICATION)
   verifiedByAdminUserId   String?
   verifiedByAdminUser     User?                           @relation("PayoutAccountVerifiedByAdmin", fields: [verifiedByAdminUserId], references: [id], onDelete: Restrict)
-  verifiedAt              DateTime?                       @db.Timestamptz(3)
+  verifiedAt              DateTime?                       @db.Timestamptz(6)
   isActive                Boolean                         @default(true)
   payoutRequests          PartnerPayoutRequest[]
-  createdAt               DateTime                        @default(now()) @db.Timestamptz(3)
-  updatedAt               DateTime                        @updatedAt @db.Timestamptz(3)
+  createdAt               DateTime                        @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime                        @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@unique([partnerProfileId, accountDestinationHash])
+  @@unique([partnerProfileId, accountDestinationHash], map: "PartnerPayoutAccount_partner_dest_key")
   @@index([partnerProfileId, verificationStatus])
+  @@index([partnerProfileId, verificationStatus, isActive], map: "PartnerPayoutAccount_partner_status_idx")
 }
 
 model PartnerServiceCatalog {
   id                      String                       @id @default(uuid())
   partnerProfileId        String
   partnerProfile          PartnerProfile               @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
-  serviceCode             String
-  title                   String
-  titleHindi              String?
-  description             String
+  serviceCode             String @db.VarChar(40)
+  title                   String @db.VarChar(140)
+  titleHindi              String? @db.VarChar(140)
+  description             String @db.VarChar(1000)
   deliveryMode            ServiceDeliveryMode
   homeCollectionAvailable Boolean                @default(false)
   centerVisitAvailable    Boolean                @default(true)
   basePricePaise          Int
   homeVisitFeePaise       Int                          @default(0)
   durationMinutes         Int
-  preparationInstructions String?
+  preparationInstructions String? @db.VarChar(500)
   approvalStatus          ServiceApprovalStatus        @default(PENDING_APPROVAL)
   approvedByAdminUserId   String?
   approvedByAdminUser     User?                        @relation("ServiceApprovedByAdmin", fields: [approvedByAdminUserId], references: [id], onDelete: Restrict)
-  approvedAt              DateTime?                    @db.Timestamptz(3)
-  rejectionReason         String?
+  approvedAt              DateTime?                    @db.Timestamptz(6)
+  rejectionReason         String? @db.VarChar(500)
   isActive                Boolean                      @default(true)
   priceHistory            PartnerServicePriceHistory[]
   availabilitySlots       PartnerAvailabilitySlot[]
   commissionOverrides     PlatformCommissionConfig[]
   bookings                MarketplaceBooking[]
-  createdAt               DateTime                     @default(now()) @db.Timestamptz(3)
-  updatedAt               DateTime                     @updatedAt @db.Timestamptz(3)
+  createdAt               DateTime                     @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime                     @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@unique([partnerProfileId, serviceCode])
-  @@index([partnerProfileId, approvalStatus, isActive])
+  @@unique([partnerProfileId, serviceCode], map: "PartnerServiceCatalog_partner_code_key")
+  @@index([partnerProfileId, approvalStatus, isActive], map: "PartnerServiceCatalog_partner_status_idx")
   @@index([deliveryMode, approvalStatus])
   version                         Int                        @default(1)
+  @@index([deliveryMode, approvalStatus, isActive], map: "PartnerServiceCatalog_delivery_status_idx")
 }
 
 model PartnerLabTestSelection {
@@ -878,7 +882,7 @@ model PartnerLabTestSelection {
   createdAt         DateTime               @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
 
-  @@unique([partnerProfileId, serviceCode, deliveryMode])
+  @@unique([partnerProfileId, serviceCode, deliveryMode], map: "PartnerLabTestSelection_partnerProfileId_serviceCode_delive")
   @@index([partnerProfileId, status])
   @@index([status, submittedAt])
 }
@@ -894,9 +898,9 @@ model PartnerServicePriceHistory {
   changedByUserId           String
   changedByUser             User                  @relation("ServicePriceChangedBy", fields: [changedByUserId], references: [id], onDelete: Restrict)
   changeReason              String?
-  createdAt                 DateTime              @default(now()) @db.Timestamptz(3)
+  createdAt                 DateTime              @default(now()) @db.Timestamptz(6)
 
-  @@index([serviceCatalogId, createdAt])
+  @@index([serviceCatalogId, createdAt], map: "PartnerServicePriceHistory_service_created_idx")
   reason                          String?                    @db.VarChar(300)
 }
 
@@ -906,25 +910,25 @@ model PartnerAvailabilitySlot {
   partnerProfile        PartnerProfile             @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
   serviceCatalogId      String?
   serviceCatalog        PartnerServiceCatalog?     @relation(fields: [serviceCatalogId], references: [id], onDelete: Restrict)
-  slotStartTime         DateTime                   @db.Timestamptz(3)
-  slotEndTime           DateTime                   @db.Timestamptz(3)
+  slotStartTime         DateTime                   @db.Timestamptz(6)
+  slotEndTime           DateTime                   @db.Timestamptz(6)
   maxConcurrentCapacity Int                        @default(1)
   bookedCount           Int                        @default(0)
   isBlocked             Boolean                    @default(false)
   bookings              MarketplaceBooking[]
   rescheduledFrom       BookingRescheduleReceipt[] @relation("RescheduleOldSlot")
   rescheduledTo         BookingRescheduleReceipt[] @relation("RescheduleNewSlot")
-  createdAt             DateTime                   @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime                   @updatedAt @db.Timestamptz(3)
+  createdAt             DateTime                   @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime                   @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@unique([partnerProfileId, slotStartTime, slotEndTime])
-  @@index([partnerProfileId, slotStartTime, isBlocked])
+  @@unique([partnerProfileId, slotStartTime, slotEndTime], map: "PartnerAvailabilitySlot_partner_time_key")
+  @@index([partnerProfileId, slotStartTime, isBlocked], map: "PartnerAvailabilitySlot_partner_start_blocked_idx")
   version                         Int                        @default(1)
 }
 
 model PlatformCommissionConfig {
   id                        String                 @id @default(uuid())
-  scopeType                 CommissionScopeType
+  scopeType                 CommissionScopeType @default(GLOBAL_DEFAULT)
   partnerCategory           PartnerCategory?
   partnerProfileId          String?
   partnerProfile            PartnerProfile?        @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
@@ -933,24 +937,25 @@ model PlatformCommissionConfig {
   commissionBasisPoints     Int                    @default(500)
   homeVisitFeeCommissionBps Int                    @default(500)
   isActive                  Boolean                @default(true)
-  effectiveFrom             DateTime               @default(now()) @db.Timestamptz(3)
-  effectiveTo               DateTime?              @db.Timestamptz(3)
+  effectiveFrom             DateTime               @default(now()) @db.Timestamptz(6)
+  effectiveTo               DateTime?              @db.Timestamptz(6)
   configuredByAdminUserId   String
   configuredByAdminUser     User                   @relation("CommissionConfiguredByAdmin", fields: [configuredByAdminUserId], references: [id], onDelete: Restrict)
-  reason                    String
+  reason                    String @db.VarChar(400)
   appliedBookings           MarketplaceBooking[]
-  createdAt                 DateTime               @default(now()) @db.Timestamptz(3)
-  updatedAt                 DateTime               @updatedAt @db.Timestamptz(3)
+  createdAt                 DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt                 DateTime               @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@index([scopeType, isActive])
   @@index([partnerCategory, isActive])
   @@index([partnerProfileId, isActive])
   @@index([serviceCatalogId, isActive])
+  @@index([scopeType, isActive, effectiveFrom], map: "PlatformCommissionConfig_scope_active_idx")
 }
 
 model MarketplaceBooking {
   id                                  String                       @id @default(uuid())
-  idempotencyKey                      String                       @unique
+  idempotencyKey                      String                       @unique @db.VarChar(128)
   patientId                           String
   patient                             Patient                      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   bookedByUserId                      String
@@ -965,22 +970,22 @@ model MarketplaceBooking {
   availabilitySlotId                  String
   availabilitySlot                    PartnerAvailabilitySlot      @relation(fields: [availabilitySlotId], references: [id], onDelete: Restrict)
   deliveryMode                        ServiceDeliveryMode
-  startDateTime                       DateTime                     @db.Timestamptz(3)
-  endDateTime                         DateTime                     @db.Timestamptz(3)
+  startDateTime                       DateTime                     @db.Timestamptz(6)
+  endDateTime                         DateTime                     @db.Timestamptz(6)
   patientAddressEncrypted             String?
   clinicalNotesEncrypted              String?
   quotedBasePricePaise                Int
-  quotedHomeVisitFeePaise             Int
+  quotedHomeVisitFeePaise             Int @default(0)
   grossTotalAmountPaise               Int
   appliedCommissionConfigId           String
   appliedCommissionConfig             PlatformCommissionConfig     @relation(fields: [appliedCommissionConfigId], references: [id], onDelete: Restrict)
-  appliedCommissionBps                Int
-  appliedHomeVisitCommissionBps       Int
+  appliedCommissionBps                Int @default(500)
+  appliedHomeVisitCommissionBps       Int @default(500)
   platformServiceCommissionPaise      Int
-  platformHomeVisitCommissionPaise    Int
+  platformHomeVisitCommissionPaise    Int @default(0)
   platformCommissionPaise             Int
   partnerServiceSharePaise            Int
-  partnerHomeVisitSharePaise          Int
+  partnerHomeVisitSharePaise          Int @default(0)
   partnerNetPayablePaise              Int
   refundedGrossAmountPaise            Int                          @default(0)
   refundedServiceGrossPaise           Int                          @default(0)
@@ -992,29 +997,29 @@ model MarketplaceBooking {
   refundStatus                        MarketplaceRefundStatus      @default(NONE)
   settlementStatus                    MarketplaceSettlementStatus  @default(NOT_ELIGIBLE)
   continuityHandoverRequired          Boolean                      @default(false)
-  paymentExpiresAt                    DateTime                     @db.Timestamptz(3)
-  partnerAcceptedAt                   DateTime?                    @map("providerAcceptedAt") @db.Timestamptz(3)
-  serviceStartedAt                    DateTime?                    @db.Timestamptz(3)
-  providerCompletedAt                 DateTime?                    @db.Timestamptz(3)
-  completionOtpHmac                   String?
+  paymentExpiresAt                    DateTime                     @db.Timestamptz(6)
+  partnerAcceptedAt                   DateTime?                    @map("providerAcceptedAt") @db.Timestamptz(6)
+  serviceStartedAt                    DateTime?                    @db.Timestamptz(6)
+  providerCompletedAt                 DateTime?                    @db.Timestamptz(6)
+  completionOtpHmac                   String? @db.VarChar(128)
   completionOtpCiphertext             String?
-  completionOtpExpiresAt              DateTime?                    @db.Timestamptz(3)
+  completionOtpExpiresAt              DateTime?                    @db.Timestamptz(6)
   completionOtpFailedAttempts         Int                          @default(0) @map("otpFailedAttempts")
-  completionOtpLockedUntil            DateTime?                    @map("otpLockedUntil") @db.Timestamptz(3)
-  patientConfirmedCompletedAt         DateTime?                    @map("patientConfirmedCompletionAt") @db.Timestamptz(3)
-  completionConfirmationChannel       String?
-  unresponsiveEscalatedAt             DateTime?                    @db.Timestamptz(3)
+  completionOtpLockedUntil            DateTime?                    @map("otpLockedUntil") @db.Timestamptz(6)
+  patientConfirmedCompletedAt         DateTime?                    @map("patientConfirmedCompletionAt") @db.Timestamptz(6)
+  completionConfirmationChannel       String? @db.VarChar(40)
+  unresponsiveEscalatedAt             DateTime?                    @db.Timestamptz(6)
   adminCompletionReviewedByUserId     String?
   adminCompletionReviewedByUser       User?                        @relation("BookingAdminCompletionReviewer", fields: [adminCompletionReviewedByUserId], references: [id], onDelete: Restrict)
   adminCompletionSecondApproverUserId String?
   adminCompletionSecondApproverUser   User?                        @relation("BookingAdminCompletionSecondApprover", fields: [adminCompletionSecondApproverUserId], references: [id], onDelete: Restrict)
-  adminCompletionReviewedAt           DateTime?                    @db.Timestamptz(3)
-  adminCompletionReviewReason         String?
-  disputeWindowEndsAt                 DateTime?                    @db.Timestamptz(3)
-  cancelledAt                         DateTime?                    @db.Timestamptz(3)
+  adminCompletionReviewedAt           DateTime?                    @db.Timestamptz(6)
+  adminCompletionReviewReason         String? @db.VarChar(500)
+  disputeWindowEndsAt                 DateTime?                    @db.Timestamptz(6)
+  cancelledAt                         DateTime?                    @db.Timestamptz(6)
   cancelledByUserId                   String?
   cancelledByUser                     User?                        @relation("BookingCancelledByUser", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
-  cancellationReason                  String?
+  cancellationReason                  String? @db.VarChar(400)
   rescheduleReceipts                  BookingRescheduleReceipt[]
   paymentLedgerEntries                PaymentLedgerEntry[]
   webhookReceipts                     PaymentWebhookEventReceipt[]
@@ -1022,91 +1027,93 @@ model MarketplaceBooking {
   settlement                          PartnerSettlementLedger?
   disputeTickets                      ServiceDisputeTicket[]
   recoveryLedgers                     PartnerRecoveryLedger[]
-  createdAt                           DateTime                     @default(now()) @db.Timestamptz(3)
-  updatedAt                           DateTime                     @updatedAt @db.Timestamptz(3)
+  createdAt                           DateTime                     @default(now()) @db.Timestamptz(6)
+  updatedAt                           DateTime                     @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([patientId, bookingStatus, createdAt])
-  @@index([partnerProfileId, bookingStatus, startDateTime])
-  @@index([settlementStatus, disputeWindowEndsAt])
+  @@index([patientId, bookingStatus, createdAt], map: "MarketplaceBooking_patient_status_created_idx")
+  @@index([partnerProfileId, bookingStatus, startDateTime], map: "MarketplaceBooking_partner_status_start_idx")
+  @@index([settlementStatus, disputeWindowEndsAt], map: "MarketplaceBooking_settlement_dispute_idx")
   @@index([paymentStatus, paymentExpiresAt])
   completionConfirmedByUserId     String?
   version                         Int                          @default(1)
   completionConfirmedByUser       User?                        @relation("MarketplaceBooking_completionConfirmedByUserIdToUser", fields: [completionConfirmedByUserId], references: [id], onDelete: Restrict)
   MedicalDocument                 MedicalDocument[]
+  @@index([bookingStatus, paymentExpiresAt], map: "MarketplaceBooking_status_expires_idx")
 }
 
 model BookingRescheduleReceipt {
   id                       String                  @id @default(uuid())
   bookingId                String
   booking                  MarketplaceBooking      @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  rescheduleIdempotencyKey String                  @unique
+  rescheduleIdempotencyKey String                  @unique @db.VarChar(128)
   oldAvailabilitySlotId    String
   oldAvailabilitySlot      PartnerAvailabilitySlot @relation("RescheduleOldSlot", fields: [oldAvailabilitySlotId], references: [id], onDelete: Restrict)
   newAvailabilitySlotId    String
   newAvailabilitySlot      PartnerAvailabilitySlot @relation("RescheduleNewSlot", fields: [newAvailabilitySlotId], references: [id], onDelete: Restrict)
-  oldStartDateTime         DateTime                @db.Timestamptz(3)
-  oldEndDateTime           DateTime                @db.Timestamptz(3)
-  newStartDateTime         DateTime                @db.Timestamptz(3)
-  newEndDateTime           DateTime                @db.Timestamptz(3)
+  oldStartDateTime         DateTime                @db.Timestamptz(6)
+  oldEndDateTime           DateTime                @db.Timestamptz(6)
+  newStartDateTime         DateTime                @db.Timestamptz(6)
+  newEndDateTime           DateTime                @db.Timestamptz(6)
   rescheduledByUserId      String
   rescheduledByUser        User                    @relation("BookingRescheduledByUser", fields: [rescheduledByUserId], references: [id], onDelete: Restrict)
-  reason                   String
-  createdAt                DateTime                @default(now()) @db.Timestamptz(3)
+  reason                   String @db.VarChar(400)
+  createdAt                DateTime                @default(now()) @db.Timestamptz(6)
 
-  @@index([bookingId, createdAt])
+  @@index([bookingId, createdAt], map: "BookingRescheduleReceipt_booking_created_idx")
 }
 
 model PaymentLedgerEntry {
   id                       String                      @id @default(uuid())
   bookingId                String
   booking                  MarketplaceBooking          @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  idempotencyKey           String                      @unique
+  idempotencyKey           String                      @unique @db.VarChar(128)
   entryType                PaymentLedgerEntryType
   amountPaise              Int
   channelType              PaymentChannelType
-  externalReferenceUtr     String                      @unique
-  gatewayEventId           String?                     @unique
+  externalReferenceUtr     String                      @unique @db.VarChar(64)
+  gatewayEventId           String?                     @unique @db.VarChar(128)
   gatewaySignatureVerified Boolean                     @default(false)
   verificationStatus       PaymentVerificationStatus   @default(PENDING)
   submittedByUserId        String?
   submittedByUser          User?                       @relation("PaymentSubmittedByUser", fields: [submittedByUserId], references: [id], onDelete: Restrict)
   verifiedByAdminUserId    String?
   verifiedByAdminUser      User?                       @relation("PaymentVerifiedByAdmin", fields: [verifiedByAdminUserId], references: [id], onDelete: Restrict)
-  verifiedAt               DateTime?                   @db.Timestamptz(3)
-  rejectionReason          String?
+  verifiedAt               DateTime?                   @db.Timestamptz(6)
+  rejectionReason          String? @db.VarChar(400)
   webhookReceipt           PaymentWebhookEventReceipt?
   refundRequest            RefundRequest?
-  createdAt                DateTime                    @default(now()) @db.Timestamptz(3)
+  createdAt                DateTime                    @default(now()) @db.Timestamptz(6)
 
-  @@index([bookingId, entryType, verificationStatus])
+  @@index([bookingId, entryType, verificationStatus], map: "PaymentLedgerEntry_booking_type_status_idx")
 }
 
 model PaymentWebhookEventReceipt {
   id                   String              @id @default(uuid())
-  providerCode         String
-  providerEventId      String
-  providerMerchantId   String
-  eventType            String
+  providerCode         String @db.VarChar(40)
+  providerEventId      String @db.VarChar(128)
+  providerMerchantId   String @db.VarChar(80)
+  eventType            String @db.VarChar(60)
   bookingId            String
   booking              MarketplaceBooking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   paymentLedgerEntryId String?             @unique
   paymentLedgerEntry   PaymentLedgerEntry? @relation(fields: [paymentLedgerEntryId], references: [id], onDelete: Restrict)
   rawTimestampHeader   String
   eventTimestamp       DateTime            @db.Timestamptz(3)
-  payloadSha256        String
+  payloadSha256        String @db.VarChar(64)
   signatureVerified    Boolean             @default(true)
-  processedAt          DateTime            @default(now()) @db.Timestamptz(3)
+  processedAt          DateTime            @default(now()) @db.Timestamptz(6)
 
-  @@unique([providerCode, providerEventId])
-  @@unique([providerCode, payloadSha256])
+  @@unique([providerCode, providerEventId], map: "PaymentWebhookEventReceipt_provider_event_key")
+  @@unique([providerCode, payloadSha256], map: "PaymentWebhookEventReceipt_provider_payload_key")
   @@index([bookingId, processedAt])
   signatureHeaderTimestamp        BigInt
   processingStatus                String                     @db.VarChar(40)
   receivedAt                      DateTime                   @default(now()) @db.Timestamptz(6)
+  @@index([bookingId, receivedAt], map: "PaymentWebhookEventReceipt_booking_received_idx")
 }
 
 model PlatformRefundReserveAccount {
-  id                              String                        @id @default("DEFAULT_RESERVE")
+  id                              String                        @id @default("DEFAULT_RESERVE") @db.VarChar(40)
   availableReservePaise           Int                           @default(0)
   lockedPendingRefundPaise        Int                           @default(0)
   totalDisbursedRefundPaise       Int                           @default(0)
@@ -1114,14 +1121,14 @@ model PlatformRefundReserveAccount {
   updatedByAdminUserId            String?
   updatedByAdminUser              User?                         @relation("ReserveUpdatedByAdmin", fields: [updatedByAdminUserId], references: [id], onDelete: Restrict)
   ledgerEntries                   PlatformRefundReserveLedger[]
-  updatedAt                       DateTime                      @updatedAt @db.Timestamptz(3)
+  updatedAt                       DateTime                      @default(now()) @updatedAt @db.Timestamptz(6)
   version                         Int                        @default(1)
   createdAt                       DateTime                   @default(now()) @db.Timestamptz(6)
 }
 
 model PlatformRefundReserveLedger {
   id                           String                       @id @default(uuid())
-  reserveAccountId             String                       @default("DEFAULT_RESERVE")
+  reserveAccountId             String                       @default("DEFAULT_RESERVE") @db.VarChar(40)
   reserveAccount               PlatformRefundReserveAccount @relation(fields: [reserveAccountId], references: [id], onDelete: Restrict)
   entryType                    ReserveLedgerEntryType
   amountPaise                  Int
@@ -1131,23 +1138,24 @@ model PlatformRefundReserveLedger {
   referenceRefundRequest       RefundRequest?               @relation(fields: [referenceRefundRequestId], references: [id], onDelete: Restrict)
   referenceRecoveryDeductionId String?                      @unique
   referenceRecoveryDeduction   PartnerRecoveryDeduction?    @relation(fields: [referenceRecoveryDeductionId], references: [id], onDelete: Restrict)
-  bankTreasuryReferenceUtr     String?                      @unique
+  bankTreasuryReferenceUtr     String?                      @unique @db.VarChar(64)
   initiatedByAdminUserId       String
   initiatedByAdminUser         User                         @relation("ReserveLedgerInitiatedByAdmin", fields: [initiatedByAdminUserId], references: [id], onDelete: Restrict)
   approvedBySecondAdminUserId  String?
   approvedBySecondAdminUser    User?                        @relation("ReserveLedgerSecondApprovedByAdmin", fields: [approvedBySecondAdminUserId], references: [id], onDelete: Restrict)
-  reason                       String
-  createdAt                    DateTime                     @default(now()) @db.Timestamptz(3)
+  reason                       String @db.VarChar(500)
+  createdAt                    DateTime                     @default(now()) @db.Timestamptz(6)
 
   @@index([reserveAccountId, createdAt])
   @@index([referenceRefundRequestId])
+  @@index([reserveAccountId, entryType, createdAt], map: "PlatformRefundReserveLedger_account_type_created_idx")
 }
 
 model RefundRequest {
   id                          String                        @id @default(uuid())
   bookingId                   String
   booking                     MarketplaceBooking            @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  idempotencyKey              String                        @unique
+  idempotencyKey              String                        @unique @db.VarChar(128)
   requestFingerprint          String?                       @db.VarChar(64)
   requestedByUserId           String
   requestedByUser             User                          @relation("RefundRequestedByUser", fields: [requestedByUserId], references: [id], onDelete: Restrict)
@@ -1155,25 +1163,25 @@ model RefundRequest {
   approvedByAdminUser         User?                         @relation("RefundApprovedByAdmin", fields: [approvedByAdminUserId], references: [id], onDelete: Restrict)
   allocationMode              RefundAllocationMode          @default(PROPORTIONAL)
   requestedAmountPaise        Int
-  approvedAmountPaise         Int?
+  approvedAmountPaise         Int @default(0)
   serviceGrossRefundedPaise   Int                           @default(0)
   homeVisitGrossRefundedPaise Int                           @default(0)
   commissionReversedPaise     Int                           @default(0)
   partnerPayableReducedPaise  Int                           @default(0)
   reserveLockedPaise          Int                           @default(0)
   reserveLocked               Boolean                       @default(false)
-  reason                      String
+  reason                      String @db.VarChar(500)
   refundStatus                MarketplaceRefundStatus       @default(REFUND_REQUESTED)
-  disbursementReferenceUtr    String?                       @unique
+  disbursementReferenceUtr    String?                       @unique @db.VarChar(64)
   paymentLedgerEntryId        String?                       @unique
   paymentLedgerEntry          PaymentLedgerEntry?           @relation(fields: [paymentLedgerEntryId], references: [id], onDelete: Restrict)
   reserveLedgerEntries        PlatformRefundReserveLedger[]
   recoveryLedger              PartnerRecoveryLedger?
-  processedAt                 DateTime?                     @db.Timestamptz(3)
-  createdAt                   DateTime                      @default(now()) @db.Timestamptz(3)
-  updatedAt                   DateTime                      @updatedAt @db.Timestamptz(3)
+  processedAt                 DateTime?                     @db.Timestamptz(6)
+  createdAt                   DateTime                      @default(now()) @db.Timestamptz(6)
+  updatedAt                   DateTime                      @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([bookingId, refundStatus])
+  @@index([bookingId, refundStatus], map: "RefundRequest_booking_status_idx")
   reconciledByAdminUserId         String?
   reconciledAt                    DateTime?                  @db.Timestamptz(6)
   reconciliationReason            String?                    @db.VarChar(500)
@@ -1193,14 +1201,14 @@ model PartnerSettlementLedger {
   refundDeductionPaise       Int                         @default(0)
   finalPartnerPayablePaise   Int
   settlementStatus           MarketplaceSettlementStatus @default(HELD_DISPUTE_WINDOW)
-  eligibleForPayoutAt        DateTime?                   @db.Timestamptz(3)
+  eligibleForPayoutAt        DateTime?                   @db.Timestamptz(6)
   payoutRequestId            String?
   payoutRequest              PartnerPayoutRequest?       @relation(fields: [payoutRequestId], references: [id], onDelete: Restrict)
-  settledAt                  DateTime?                   @db.Timestamptz(3)
-  createdAt                  DateTime                    @default(now()) @db.Timestamptz(3)
-  updatedAt                  DateTime                    @updatedAt @db.Timestamptz(3)
+  settledAt                  DateTime?                   @db.Timestamptz(6)
+  createdAt                  DateTime                    @default(now()) @db.Timestamptz(6)
+  updatedAt                  DateTime                    @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([partnerProfileId, settlementStatus, eligibleForPayoutAt])
+  @@index([partnerProfileId, settlementStatus, eligibleForPayoutAt], map: "PartnerSettlementLedger_partner_status_eligible_idx")
   @@index([payoutRequestId])
   version                         Int                        @default(1)
 }
@@ -1211,7 +1219,7 @@ model PartnerPayoutRequest {
   partnerProfile            PartnerProfile             @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
   payoutAccountId           String
   payoutAccount             PartnerPayoutAccount       @relation(fields: [payoutAccountId], references: [id], onDelete: Restrict)
-  idempotencyKey            String                     @unique
+  idempotencyKey            String                     @unique @db.VarChar(128)
   grossEligiblePayablePaise Int
   recoveryDeductedPaise     Int                        @default(0)
   totalNetPayablePaise      Int
@@ -1220,16 +1228,16 @@ model PartnerPayoutRequest {
   requestedByUser           User                       @relation("PayoutRequestedByUser", fields: [requestedByUserId], references: [id], onDelete: Restrict)
   processedByAdminUserId    String?
   processedByAdminUser      User?                      @relation("PayoutProcessedByAdmin", fields: [processedByAdminUserId], references: [id], onDelete: Restrict)
-  bankReferenceUtr          String?                    @unique
-  settledAt                 DateTime?                  @db.Timestamptz(3)
-  failureReason             String?
+  bankReferenceUtr          String?                    @unique @db.VarChar(64)
+  settledAt                 DateTime?                  @db.Timestamptz(6)
+  failureReason             String? @db.VarChar(400)
   settlements               PartnerSettlementLedger[]
   originatedRecoveries      PartnerRecoveryLedger[]    @relation("OriginalSettledPayout")
   recoveryDeductions        PartnerRecoveryDeduction[] @relation("DeductionAppliedToPayout")
-  createdAt                 DateTime                   @default(now()) @db.Timestamptz(3)
-  updatedAt                 DateTime                   @updatedAt @db.Timestamptz(3)
+  createdAt                 DateTime                   @default(now()) @db.Timestamptz(6)
+  updatedAt                 DateTime                   @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([partnerProfileId, payoutStatus, createdAt])
+  @@index([partnerProfileId, payoutStatus, createdAt], map: "PartnerPayoutRequest_partner_status_created_idx")
   supersededAt                    DateTime?                  @db.Timestamptz(6)
   supersededReason                String?                    @db.VarChar(500)
   version                         Int                        @default(1)
@@ -1241,17 +1249,17 @@ model ServiceDisputeTicket {
   booking               MarketplaceBooking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   raisedByUserId        String
   raisedByUser          User                @relation("DisputeRaisedByUser", fields: [raisedByUserId], references: [id], onDelete: Restrict)
-  category              String
+  category              String @db.VarChar(80)
   descriptionEncrypted  String
   status                DisputeTicketStatus @default(OPEN)
   resolvedByAdminUserId String?
   resolvedByAdminUser   User?               @relation("DisputeResolvedByAdmin", fields: [resolvedByAdminUserId], references: [id], onDelete: Restrict)
-  resolutionNotes       String?
-  resolvedAt            DateTime?           @db.Timestamptz(3)
-  createdAt             DateTime            @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime            @updatedAt @db.Timestamptz(3)
+  resolutionNotes       String? @db.VarChar(800)
+  resolvedAt            DateTime?           @db.Timestamptz(6)
+  createdAt             DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([bookingId, status])
+  @@index([bookingId, status], map: "ServiceDisputeTicket_booking_status_idx")
 }
 
 model PartnerRecoveryLedger {
@@ -1268,23 +1276,23 @@ model PartnerRecoveryLedger {
   recoveredAmountPaise         Int                        @default(0)
   remainingAmountPaise         Int
   recoveryStatus               PartnerRecoveryStatus      @default(PENDING_DEDUCTION)
-  partnerDisputeReason         String?
-  disputedAt                   DateTime?                  @db.Timestamptz(3)
+  partnerDisputeReason         String? @db.VarChar(500)
+  disputedAt                   DateTime?                  @db.Timestamptz(6)
   disputeReviewedByAdminUserId String?
   disputeReviewedByAdminUser   User?                      @relation("RecoveryDisputeReviewedByAdmin", fields: [disputeReviewedByAdminUserId], references: [id], onDelete: Restrict)
-  disputeResolutionNotes       String?
-  disputeResolvedAt            DateTime?                  @db.Timestamptz(3)
+  disputeResolutionNotes       String? @db.VarChar(500)
+  disputeResolvedAt            DateTime?                  @db.Timestamptz(6)
   waivedByAdminUserId          String?
   waivedByAdminUser            User?                      @relation("RecoveryWaivedByAdmin", fields: [waivedByAdminUserId], references: [id], onDelete: Restrict)
   waiverSecondApproverUserId   String?
   waiverSecondApproverUser     User?                      @relation("RecoveryWaiverSecondApprovedByAdmin", fields: [waiverSecondApproverUserId], references: [id], onDelete: Restrict)
-  waiverReason                 String?
-  waivedAt                     DateTime?                  @db.Timestamptz(3)
+  waiverReason                 String? @db.VarChar(500)
+  waivedAt                     DateTime?                  @db.Timestamptz(6)
   deductions                   PartnerRecoveryDeduction[]
-  createdAt                    DateTime                   @default(now()) @db.Timestamptz(3)
-  updatedAt                    DateTime                   @updatedAt @db.Timestamptz(3)
+  createdAt                    DateTime                   @default(now()) @db.Timestamptz(6)
+  updatedAt                    DateTime                   @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([partnerProfileId, recoveryStatus, createdAt])
+  @@index([partnerProfileId, recoveryStatus, createdAt], map: "PartnerRecoveryLedger_partner_status_created_idx")
   version                         Int                        @default(1)
 }
 
@@ -1296,13 +1304,13 @@ model PartnerRecoveryDeduction {
   payoutRequest         PartnerPayoutRequest?        @relation("DeductionAppliedToPayout", fields: [payoutRequestId], references: [id], onDelete: Restrict)
   deductionMethod       RecoveryDeductionMethod      @default(PAYOUT_OFFSET)
   deductedAmountPaise   Int
-  directRepaymentUtr    String?                      @unique
+  directRepaymentUtr    String?                      @unique @db.VarChar(64)
   recordedByAdminUserId String?
   recordedByAdminUser   User?                        @relation("RecoveryDeductionRecordedByAdmin", fields: [recordedByAdminUserId], references: [id], onDelete: Restrict)
   reserveLedgerEntry    PlatformRefundReserveLedger?
-  createdAt             DateTime                     @default(now()) @db.Timestamptz(3)
+  createdAt             DateTime                     @default(now()) @db.Timestamptz(6)
 
-  @@unique([recoveryLedgerId, payoutRequestId])
+  @@unique([recoveryLedgerId, payoutRequestId], map: "PartnerRecoveryDeduction_recovery_payout_key")
   @@index([recoveryLedgerId])
   @@index([payoutRequestId])
 }
