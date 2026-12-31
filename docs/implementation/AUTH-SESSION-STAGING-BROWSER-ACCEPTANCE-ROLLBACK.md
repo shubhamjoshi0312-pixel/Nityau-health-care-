@@ -1,0 +1,108 @@
+# AUTH-SESSION-01 — Staging Browser Acceptance and Rollback Plan
+
+Date: 2026-12-31
+Status: PLAN ONLY — no DNS, Render, environment, code deployment, or database operation is authorized by this document.
+
+## 1. Objective
+
+Verify the candidate browser cookie-session implementation end to end on isolated staging before any production rollout. Preserve the native Android Bearer-token contract. Do not use real patient data, real payments, or production accounts.
+
+## 2. Proposed staging topology
+
+- Website: `staging.nityaayu.co.in` (proposed; not confirmed or configured).
+- API: `api-staging.nityaayu.co.in` (proposed; not confirmed or configured).
+- Website Render service: existing staging Static Site.
+- API Render service: existing staging Backend Web Service.
+
+The exact Render-provided CNAME targets must be copied from each service's Custom Domains screen after the domain is added. Do not guess targets or publish DNS records based on this plan. Confirm domain quota, ownership, DNS provider, and TLS status first.
+
+## 3. Pre-change gate
+
+Before any operational change, record and independently verify:
+
+1. Current deployed website and backend commit SHAs and service IDs.
+2. Auto-deploy remains disabled; candidate branch is not the deployed branch.
+3. Current values are not needed for this plan; inspect only variable names and have an authorized operator securely verify the exact values.
+4. DNS provider access and domain ownership are available.
+5. Existing DNS records and TTLs are exported/snapshotted.
+6. A rollback operator and maintenance window are identified.
+7. A staging-only test user exists with synthetic data and no real clinical records.
+8. API and website have working health checks and a known-good rollback commit.
+
+Do not print secrets, cookie values, JWTs, UPI values, or personal data in logs or evidence.
+
+## 4. Configuration change plan — not executed
+
+After separate explicit approval:
+
+1. Add the proposed website and API custom domains to the correct Render services.
+2. Obtain the exact CNAME targets from Render; add only those DNS records at the authoritative DNS provider.
+3. Wait for Render domain verification and TLS certificate issuance. Do not proceed while TLS is pending or invalid.
+4. Configure the website API base URL to the staging API origin.
+5. Configure backend allowed website origin and CORS origin to the exact staging website origin, including scheme and hostname; do not use wildcard origins.
+6. Verify cookie Domain is host-only (omit Domain), Path is appropriate, Secure and HttpOnly are enabled for session/refresh cookies, and SameSite is selected based on actual site relationship and CSRF design. CSRF token cookie must be readable by the website only if the implementation requires it; never place access/refresh credentials in readable cookies.
+7. Review trusted proxy configuration and forwarded-header handling; do not broaden trust beyond the known Render proxy topology.
+8. Keep production origins and production service settings unchanged.
+
+Do not set SameSite=Strict or Lax by assumption. Confirm the browser's same-site calculation for the actual custom domains and test the intended cross-origin fetch behavior.
+
+## 5. Browser acceptance matrix
+
+Use a clean browser profile and synthetic staging account. Capture pass/fail and sanitized evidence only.
+
+| ID | Test | Expected result |
+|---|---|---|
+| B01 | Open staging website over HTTPS | Valid certificate; no mixed-content warnings |
+| B02 | Browser login | Session/refresh cookies accepted; HttpOnly, Secure, host-only; no credential in JSON |
+| B03 | Inspect browser storage | No access/refresh token in localStorage, sessionStorage, IndexedDB, or JS-readable cookies |
+| B04 | Reload page | `/auth/me` restores the same authenticated synthetic user |
+| B05 | Expire access session | Refresh rotates cookie and CSRF token once; user remains authenticated |
+| B06 | Replay old refresh cookie | Rejected; old refresh credential cannot be reused |
+| B07 | Missing/invalid CSRF on cookie mutation | Request rejected |
+| B08 | Untrusted Origin / wrong scheme / wrong port | CORS and same-origin protections reject request |
+| B09 | Logout | Server revokes refresh family and clears relevant cookies |
+| B10 | Use browser Back/reload after logout | User remains signed out |
+| B11 | Native Android login | Existing Bearer JSON contract remains compatible |
+| B12 | Admin/support roles | Role permissions and PHI redaction remain enforced |
+| B13 | Response headers | HSTS and required security headers verified on the actual website origin |
+| B14 | Camera/microphone/geolocation | Permissions policy allows only intended consultation/location flows; unrelated pages remain restricted |
+| B15 | Cross-browser smoke test | Supported Android Chrome and desktop Chrome/Firefox/Safari behavior recorded |
+
+A failed test blocks the rollout. Do not weaken CSRF, CORS, cookie flags, or refresh replay protections to make a test pass.
+
+## 6. Evidence and exit criteria
+
+Record:
+- UTC timestamp, browser/version, environment, candidate SHA, service deployment SHA.
+- Test ID, expected result, actual result, PASS/FAIL, sanitized screenshot or redacted network evidence.
+- Cookie attribute names only; never export cookie values.
+- Sanitized response headers; remove Set-Cookie values and authorization headers.
+- Server-side audit event IDs where useful, without personal data.
+
+AUTH-SESSION-01 can be marked runtime-verified only when all B01–B15 applicable tests pass, Android compatibility passes, and the deployed security-header policy is confirmed. Candidate CI success alone is not runtime acceptance.
+
+## 7. Rollback plan
+
+Trigger rollback immediately if login loops, session leakage, unexpected cross-origin access, refresh replay succeeds, CSRF can be bypassed, Android login breaks, TLS fails, or patient/admin access is disrupted.
+
+1. Stop further testing and disable access to the affected staging test account.
+2. Restore the previous known-good website API base URL and backend origin/CORS configuration from the recorded pre-change snapshot.
+3. Revert only the DNS records introduced for this staging change to their exact prior values; do not delete unrelated records. Allow for DNS TTL/cache propagation.
+4. If a candidate deployment was separately authorized, redeploy the recorded known-good staging commits. Do not merge or rewrite PR #289 or PR #294.
+5. Verify old staging health checks, login/logout behavior, Android contract, and security headers.
+6. Revoke synthetic test sessions and rotate any staging-only test credentials if exposure is suspected.
+7. Preserve sanitized logs and document the cause before retrying.
+
+Do not roll back by editing migration history or deleting database tables. This plan requires no database migration. If a later separately approved change includes a migration, it must have its own backup, forward-fix, and rollback assessment.
+
+## 8. Explicit exclusions
+
+This plan does not authorize:
+- DNS changes, Render custom-domain changes, TLS/configuration changes, environment-variable updates, deployments, merges, PR creation, or branch changes.
+- Production changes of any kind.
+- Live database migrations, privacy backfill, data scrubbing, or secret provisioning.
+- Real patient data, payments, refunds, settlements, or payouts.
+
+## 9. Current blocker
+
+Render service metadata previously confirmed the two existing staging services and their environment-variable key names, but did not establish that either proposed custom domain is attached or that TLS is issued. The DNS provider and exact CNAME targets are not yet confirmed. Therefore the browser acceptance phase remains blocked until an authorized operator completes domain provisioning and configuration.
