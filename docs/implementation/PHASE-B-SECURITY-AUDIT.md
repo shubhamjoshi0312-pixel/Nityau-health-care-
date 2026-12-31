@@ -215,3 +215,13 @@ Candidate implementation changes are on this branch only and are not yet verifie
 **Live cutover status:** BLOCKED / NOT RUN. `PRIVACY_DATA_ENCRYPTION_KEY` has not been provisioned in Render/Neon. No staging/production migration, legacy-data dry-run, backfill, AuditLog scrubbing, deployment or secret configuration change has occurred. Before any live rollout: provision the independent key through the approved secret process; take and verify a database backup; apply the additive migration through a separately approved release; run the backfill utility without `--apply` and review counts; only after explicit authorization run `--apply`; verify no legacy privacy rows retain non-null PII payloads and reconcile encrypted record counts. Never log or export plaintext payloads. Keep malformed legacy rows untouched for manual review.
 
 Do not rotate `PRIVACY_DATA_ENCRYPTION_KEY` without a planned decrypt/re-encrypt procedure and verified backup. Do not merge, deploy, or apply this migration to a live database as part of this candidate-only work.
+
+
+## AUDIT-ARRAY-01 implementation checkpoint — 2026-12-31
+
+- Introduced `backend/src/common/utils/audit-redaction.util.ts` as the single shared sanitizer.
+- Replaced the duplicate write-time and read-time recursive-object-only sanitizers with the shared utility.
+- The sanitizer now traverses arbitrarily nested arrays and objects, uses the union of the former forbidden-key sets, preserves non-sensitive values, converts Date values to ISO strings, and omits circular or excessive-depth values rather than recursing indefinitely.
+- Expanded Phase 12 regression coverage for nested arrays at AuditService write time and raw legacy-like nested-array payloads at the Admin Audit API read boundary.
+- Candidate source commit: `4235a5b6a697219ba571f480448af6c3bd276ed1`. Import-order cleanup follows in the next commit.
+- No deployment, merge, live DB changes, or production/staging operations were performed. Finding remains verification pending until CI succeeds.

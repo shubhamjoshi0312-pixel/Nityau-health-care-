@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { AuditAction } from '@prisma/client';
 import { prisma, isDatabaseConnected, type DatabaseClient } from '../../database/prisma.js';
+import { sanitizeAuditPayload } from '../utils/audit-redaction.util.js';
 
 export interface AuditEventInput {
   actorId: string;
@@ -18,8 +19,6 @@ export interface AuditEventRecord extends AuditEventInput {
   createdAt: string;
 }
 export const AuditEventRecord = {};
-
-import { sanitizeAuditPayload } from '../utils/audit-redaction.util.js';
 
 class AuditService {
   private readonly events: AuditEventRecord[] = [];
