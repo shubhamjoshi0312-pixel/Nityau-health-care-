@@ -300,7 +300,7 @@ This checkpoint supersedes the earlier pending-only descriptions of AUTH-SESSION
 
 ### CI evidence and remaining verification
 
-- Backend CI run **#1226** (run ID `52903028731`), tested commit `7f42ae3d4ff34b9dfb4424c1caebc0b20b8af98d`: success.
+- Backend CI run **52903028731**, tested commit `7f42ae3d4ff34b9dfb4424c1caebc0b20b8af98d`: success.
   - Disposable PostgreSQL migrations: success.
   - Prisma Client generation: success.
   - Backend automated tests: **180 passed, 0 failed**.
