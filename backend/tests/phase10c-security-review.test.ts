@@ -544,6 +544,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       assert.equal(allowed.status, 200);
       assert.equal(allowed.headers['access-control-allow-origin'], 'http://localhost:3000');
       assert.equal(allowed.headers['access-control-allow-credentials'], 'true');
+      assert.match(allowed.headers.vary || '', /Origin/);
       assert.match(allowed.headers['cache-control'] || '', /no-store/);
       assert.equal(typeof allowed.body.data.csrfToken, 'string');
 
@@ -553,6 +554,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
         .set('Origin', 'http://untrusted.test');
       assert.equal(denied.status, 403);
       assert.equal(denied.headers['access-control-allow-credentials'], undefined);
+      assert.match(denied.headers.vary || '', /Origin/);
     } finally {
       if (previousOrigin === undefined) delete process.env.WEB_APP_ORIGIN;
       else process.env.WEB_APP_ORIGIN = previousOrigin;
