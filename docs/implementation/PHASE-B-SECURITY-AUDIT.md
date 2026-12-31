@@ -281,3 +281,33 @@ Do not rotate `PRIVACY_DATA_ENCRYPTION_KEY` without a planned decrypt/re-encrypt
 - Expanded Phase 12 regression coverage for nested arrays at AuditService write time and raw legacy-like nested-array payloads at the Admin Audit API read boundary.
 - Candidate source commit: `4235a5b6a697219ba571f480448af6c3bd276ed1`. Import-order cleanup follows in the next commit.
 - No deployment, merge, live DB changes, or production/staging operations were performed. Finding remains verification pending until CI succeeds.
+
+
+## AUTH-SESSION-01 / AUTH-JSON-01 candidate implementation checkpoint — 2026-12-31
+
+This checkpoint supersedes the earlier pending-only descriptions of AUTH-SESSION-01 and AUTH-JSON-01 above. Candidate changes remain on `implementation/ayuvdwar-phase-a-baseline` only.
+
+### Implemented in candidate source
+
+- Backend CORS now accepts only canonical exact origins from `WEB_APP_ORIGIN`, enables credentials only for those origins, handles preflight explicitly, and varies responses by Origin.
+- `verifySameOriginHeader` compares full normalized origins (scheme, host and port), ignores untrusted forwarded-host values, rejects opaque/malformed origins, and fails closed when both Origin and Referer are absent.
+- Added `GET /api/v1/auth/csrf`: requires an allowlisted browser Origin, issues a host-only readable CSRF cookie, returns the CSRF token, and sends no-store headers.
+- Browser register/login/change-password responses omit accessToken and return only the CSRF token needed by the browser. Browser refresh rotates the refresh cookie and returns the refreshed CSRF token but never the access token or refresh credential.
+- Native requests without browser-origin signals retain the JSON accessToken Bearer contract.
+- Website API requests use `credentials: include`, obtain CSRF tokens through the API bootstrap endpoint rather than reading an API-host cookie, keep the CSRF token in volatile memory, and use the rotated CSRF token when retrying a request after refresh.
+- Refresh response classification now accepts the cookie-only browser contract and requires a valid rotated CSRF token.
+- Regression tests were updated to send explicit same-origin headers for cookie-authenticated mutations; refresh tests assert that browser JSON does not expose accessToken; CSRF/CORS and missing-origin/exact-port tests were added.
+
+### CI evidence and remaining verification
+
+- Backend CI run **#1226** (run ID `52903028731`), tested commit `7f42ae3d4ff34b9dfb4424c1caebc0b20b8af98d`: success.
+  - Disposable PostgreSQL migrations: success.
+  - Prisma Client generation: success.
+  - Backend automated tests: **180 passed, 0 failed**.
+  - TypeScript/backend build: success.
+- A subsequent small CORS-cache correctness change (`Vary: Origin` on both allowed and denied responses) and its assertions are newer than that successful run; the newest commit still requires CI verification.
+- Website-specific CI was not run: the existing Website CI workflow is restricted to the `staging/render-free-backend` branch and no PR was created. The website TypeScript/Vite build remains pending.
+- Actual browser verification remains blocked until an API custom domain under the AYUVDWAR website domain is provisioned with TLS and the exact website origin and API base URL are configured. No DNS, Render, environment variable, TLS, or live cookie settings were changed.
+- Required runtime acceptance remains: browser login; cookie attributes and acceptance; reload restores `/auth/me`; expired access token rotates refresh once; replay is rejected; CSRF and untrusted origins fail; logout revokes and clears cookies; Android Bearer response remains unchanged.
+
+**Status:** backend candidate implementation substantially in place; latest post-CI changes pending rerun; website build and real-domain browser acceptance pending. No merge, PR creation, deployment, live migration, secret change, real payment, refund, or payout was performed.
