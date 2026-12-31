@@ -81,10 +81,10 @@ export class AuthRateLimiter {
     const ipHash = this.hashBucketKey(ipRouteKey);
 
     return this.runLimiterTransaction(async (tx) => {
-      const specificCount = await tx.rateLimitAttempt.count({
+      const specificCount = await tx.authRateLimitAttempt.count({
         where: { bucketKey: specificHash, attemptedAt: { gt: cutoff } },
       });
-      const ipCount = await tx.rateLimitAttempt.count({
+      const ipCount = await tx.authRateLimitAttempt.count({
         where: { bucketKey: ipHash, attemptedAt: { gt: cutoff } },
       });
 
@@ -94,7 +94,7 @@ export class AuthRateLimiter {
         const blockingExpiryTimes: number[] = [];
 
         if (specificExceeded) {
-          const oldest = await tx.rateLimitAttempt.findMany({
+          const oldest = await tx.authRateLimitAttempt.findMany({
             where: { bucketKey: specificHash, attemptedAt: { gt: cutoff } },
             orderBy: { attemptedAt: 'asc' },
             take: 1,
@@ -106,7 +106,7 @@ export class AuthRateLimiter {
         }
 
         if (ipExceeded) {
-          const oldest = await tx.rateLimitAttempt.findMany({
+          const oldest = await tx.authRateLimitAttempt.findMany({
             where: { bucketKey: ipHash, attemptedAt: { gt: cutoff } },
             orderBy: { attemptedAt: 'asc' },
             take: 1,
@@ -127,24 +127,24 @@ export class AuthRateLimiter {
         };
       }
 
-      await tx.rateLimitAttempt.create({
+      await tx.authRateLimitAttempt.create({
         data: { bucketKey: specificHash, attemptedAt: now },
       });
-      await tx.rateLimitAttempt.create({
+      await tx.authRateLimitAttempt.create({
         data: { bucketKey: ipHash, attemptedAt: now },
       });
 
       // Opportunistic bounded cleanup. Each instance runs it at most once every 30 seconds,
       // and each pass removes no more than 1,000 expired attempt rows.
       if (now.getTime() - this.lastCleanupAt >= 30_000) {
-        const expired = await tx.rateLimitAttempt.findMany({
+        const expired = await tx.authRateLimitAttempt.findMany({
           where: { attemptedAt: { lt: new Date(now.getTime() - this.windowMs * 2) } },
           orderBy: { attemptedAt: 'asc' },
           take: 1000,
           select: { id: true },
         });
         if (expired.length) {
-          await tx.rateLimitAttempt.deleteMany({
+          await tx.authRateLimitAttempt.deleteMany({
             where: { id: { in: expired.map((item) => item.id) } },
           });
         }

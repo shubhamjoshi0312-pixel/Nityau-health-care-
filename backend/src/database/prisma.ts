@@ -195,7 +195,7 @@ export interface DatabaseClient {
   medicalDocumentAccessLog: PrismaClient['medicalDocumentAccessLog'];
   labSampleTracking: PrismaClient['labSampleTracking'];
   privacyRequestRecord: MarketplaceModelDelegate;
-  rateLimitAttempt: MarketplaceModelDelegate;
+  authRateLimitAttempt: MarketplaceModelDelegate;
   user: {
     findUnique(args: { where: { id?: string; mobile?: string } }): Promise<UserEntity | null>;
     findMany(args?: {
@@ -712,8 +712,8 @@ export const prisma: DatabaseClient = {
   get privacyRequestRecord() {
     return getActiveClient().privacyRequestRecord;
   },
-  get rateLimitAttempt() {
-    return getActiveClient().rateLimitAttempt;
+  get authRateLimitAttempt() {
+    return getActiveClient().authRateLimitAttempt;
   },
   get labSampleTracking() {
     return getActiveClient().labSampleTracking;
