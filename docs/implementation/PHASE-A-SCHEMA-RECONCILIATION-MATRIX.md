@@ -67,3 +67,12 @@ This patch is not a Phase A pass until the following are complete on a disposabl
 5. Backend CI and migration-baseline workflow success on the exact same candidate commit.
 
 No staging or production database has been changed. No deployment, merge, payout, refund, or payment action has been performed. Phase A remains **BLOCKED** pending these checks.
+
+
+## Final index reconciliation decision — 2026-12-31
+
+The post-patch disposable diff contained only candidate-added indexes plus one index-name rename. The application-query review found that several candidate indexes were redundant with preserved CP45 indexes (leading-column prefixes or an existing composite unique index), while other candidate indexes had no current query path or workload evidence. These were removed from the Prisma model rather than adding unverified write overhead or inventing a new migration. The original eight CP45 indexes remain represented. The one long Prisma-generated unique-index name was mapped to its actual PostgreSQL 63-character identifier, eliminating an unnecessary rename.
+
+The remaining candidate-only index set is intentionally empty at this baseline. The service-partner search continues to use the original category/status/city composite and service-pincode index; additional composite search indexes can be introduced later only with measured query plans and a forward-only migration. The three commission override lookups remain covered by the existing partial unique indexes created in CP45.
+
+The final schema-only index correction requires another exact-commit run of both CI workflows and a disposable diff. No migration file or live database has been changed by this index correction.

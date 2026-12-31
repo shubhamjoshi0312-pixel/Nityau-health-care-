@@ -750,8 +750,6 @@ model PartnerProfile {
   createdAt                   DateTime                   @default(now()) @db.Timestamptz(6)
   updatedAt                   DateTime                   @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([partnerCategory, verificationStatus, isPubliclyListed])
-  @@index([serviceCity, servicePincode])
   version                         Int                        @default(1)
   MedicalDocument                 MedicalDocument[]
   MedicalDocumentShare            MedicalDocumentShare[]
@@ -821,7 +819,6 @@ model PartnerPayoutAccount {
   updatedAt               DateTime                        @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@unique([partnerProfileId, accountDestinationHash], map: "PartnerPayoutAccount_partner_dest_key")
-  @@index([partnerProfileId, verificationStatus])
   @@index([partnerProfileId, verificationStatus, isActive], map: "PartnerPayoutAccount_partner_status_idx")
 }
 
@@ -855,7 +852,6 @@ model PartnerServiceCatalog {
 
   @@unique([partnerProfileId, serviceCode], map: "PartnerServiceCatalog_partner_code_key")
   @@index([partnerProfileId, approvalStatus, isActive], map: "PartnerServiceCatalog_partner_status_idx")
-  @@index([deliveryMode, approvalStatus])
   version                         Int                        @default(1)
   @@index([deliveryMode, approvalStatus, isActive], map: "PartnerServiceCatalog_delivery_status_idx")
 }
@@ -946,10 +942,6 @@ model PlatformCommissionConfig {
   createdAt                 DateTime               @default(now()) @db.Timestamptz(6)
   updatedAt                 DateTime               @default(now()) @updatedAt @db.Timestamptz(6)
 
-  @@index([scopeType, isActive])
-  @@index([partnerCategory, isActive])
-  @@index([partnerProfileId, isActive])
-  @@index([serviceCatalogId, isActive])
   @@index([scopeType, isActive, effectiveFrom], map: "PlatformCommissionConfig_scope_active_idx")
 }
 
@@ -1033,7 +1025,6 @@ model MarketplaceBooking {
   @@index([patientId, bookingStatus, createdAt], map: "MarketplaceBooking_patient_status_created_idx")
   @@index([partnerProfileId, bookingStatus, startDateTime], map: "MarketplaceBooking_partner_status_start_idx")
   @@index([settlementStatus, disputeWindowEndsAt], map: "MarketplaceBooking_settlement_dispute_idx")
-  @@index([paymentStatus, paymentExpiresAt])
   completionConfirmedByUserId     String?
   version                         Int                          @default(1)
   completionConfirmedByUser       User?                        @relation("MarketplaceBooking_completionConfirmedByUserIdToUser", fields: [completionConfirmedByUserId], references: [id], onDelete: Restrict)
@@ -1105,7 +1096,6 @@ model PaymentWebhookEventReceipt {
 
   @@unique([providerCode, providerEventId], map: "PaymentWebhookEventReceipt_provider_event_key")
   @@unique([providerCode, payloadSha256], map: "PaymentWebhookEventReceipt_provider_payload_key")
-  @@index([bookingId, processedAt])
   signatureHeaderTimestamp        BigInt
   processingStatus                String                     @db.VarChar(40)
   receivedAt                      DateTime                   @default(now()) @db.Timestamptz(6)
@@ -1146,8 +1136,6 @@ model PlatformRefundReserveLedger {
   reason                       String @db.VarChar(500)
   createdAt                    DateTime                     @default(now()) @db.Timestamptz(6)
 
-  @@index([reserveAccountId, createdAt])
-  @@index([referenceRefundRequestId])
   @@index([reserveAccountId, entryType, createdAt], map: "PlatformRefundReserveLedger_account_type_created_idx")
 }
 
@@ -1311,7 +1299,6 @@ model PartnerRecoveryDeduction {
   createdAt             DateTime                     @default(now()) @db.Timestamptz(6)
 
   @@unique([recoveryLedgerId, payoutRequestId], map: "PartnerRecoveryDeduction_recovery_payout_key")
-  @@index([recoveryLedgerId])
   @@index([payoutRequestId])
 }
 
