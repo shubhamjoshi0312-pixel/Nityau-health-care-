@@ -68,7 +68,7 @@ The post-patch disposable diff contained only candidate-added indexes plus one i
 
 The remaining candidate-only index set is intentionally empty at this baseline. The service-partner search continues to use the original category/status/city composite and service-pincode index; additional composite search indexes can be introduced later only with measured query plans and a forward-only migration. The three commission override lookups remain covered by the existing partial unique indexes created in CP45.
 
-The final schema-only index correction requires another exact-commit run of both CI workflows and a disposable diff. No migration file or live database has been changed by this index correction.
+At that historical checkpoint, the final schema-only index correction still required exact-commit CI and disposable-diff verification. Those checks subsequently passed on commit `3c617fcedcbc324e17474634df42f97e125c0440`, as recorded below. No migration file or live database was changed by the correction.
 
 
 ## Final residual rename correction — 2026-12-31

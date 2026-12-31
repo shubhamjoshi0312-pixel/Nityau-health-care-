@@ -232,7 +232,8 @@ The patch is not yet validated by CI. The next gate is Prisma format/validation 
 
 This section supersedes earlier historical "NOT RUN"/"BLOCKED" statements above for the final candidate branch only; those statements accurately describe the earlier checkpoints.
 
-- Exact working branch head: `3c617fcedcbc324e17474634df42f97e125c0440`.
+- Exact code commit tested: `3c617fcedcbc324e17474634df42f97e125c0440`.
+- Current documentation-updated branch head: `3a066f743cfbfe5926637c04a1c8310db5ad7285`.
 - Candidate migration directory: 27 SQL migration files.
 - The previously deployed 15-file baseline plus current forward migrations passed disposable PostgreSQL upgrade simulation.
 - Fresh install passed all 27 migrations; upgrade simulation passed; repeated deploy was idempotent.

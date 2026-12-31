@@ -64,7 +64,7 @@ This is a material migration-history divergence. The Main DDL files must not be 
 
 The original migration SQL has now been mapped against the residual 326-line diagnostic diff. High-risk differences include password and refund defaults, commission scope default, booking financial defaults, updatedAt defaults, CP45 timestamp precision, bounded VARCHAR lengths, reserve-account key typing, and eight original indexes whose column sets had been changed in the candidate model. A schema-only correction has been prepared; see [PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md](./PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md).
 
-The schema correction still requires Prisma validation and fresh/upgrade disposable PostgreSQL comparison. No diagnostic SQL was applied. No live database, migration ledger, deployment, or production configuration was changed. Phase A remains blocked.
+At this historical checkpoint, Prisma validation and fresh/upgrade disposable PostgreSQL comparison were still pending. Those gates were subsequently completed successfully, as recorded in the final verification section below. No diagnostic SQL was applied and no live database was changed.
 
 
 ## Final Phase A verification — 2026-12-31
