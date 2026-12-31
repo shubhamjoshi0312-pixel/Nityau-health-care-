@@ -94,13 +94,17 @@ Do not mix these two designs. The production website origin `https://nityaayu.co
 
 **Disposition:** root cause in deployed frontend code is confirmed; safe replacement architecture and live browser verification remain pending. Keep PR #294 Draft/unmerged; do not change CORS/cookie settings, merge, or deploy as part of this audit.
 
-### AUTH-JSON-01 — Browser login response includes the access token in JSON
-**Severity: Medium**
+### AUTH-JSON-01 — Browser authentication responses expose access tokens in JSON
+**Severity: Medium / candidate behavior confirmed; browser/native contract tests pending**
 
-- Auth register/login/refresh responses include `accessToken` in JSON even when browser cookies are also set.
-- The website keeps the token in memory rather than localStorage, but it remains readable to page JavaScript and therefore to successful XSS.
+**Read-only source audit on candidate branch `implementation/ayuvdwar-phase-a-baseline`:**
+- `POST /auth/register`, `POST /auth/login`, and `POST /auth/change-password` call `sendSuccess(res, result, ...)`; the auth service result includes `accessToken`. The route's `isBrowserSessionRequest()` condition only decides whether to issue a rotating refresh cookie; it does not remove the token from the JSON response.
+- `POST /auth/refresh` also returns `accessToken` in JSON after setting the HttpOnly session and refresh cookies.
+- The website currently places the returned token in volatile JavaScript memory and attaches it as a Bearer header. It does not persist it in localStorage/sessionStorage, but any successful XSS executing in the page can still read it.
+- Existing backend security tests exercise token-bearing responses without a browser Origin and use the token as a Bearer credential. The inspected tests do not assert that browser-origin register/login/change-password/refresh responses omit the token, nor do they assert the native Android response continues to include it.
+- The route's browser detection is based on the presence of `Origin` or `Sec-Fetch-Site`. It must be covered by explicit same-origin browser, configured browser-origin, and native/no-browser-header contract tests.
 
-**Fix direction:** once same-origin/cookie session restoration is verified, return cookie-only browser sessions while preserving the native Android token contract. Add browser/native response contract tests. Do not break the current web client before the session-restore path is proven.
+**Fix direction:** after AUTH-SESSION-01 has a verified transport architecture, return cookie-only responses to browser requests and preserve the existing JSON Bearer-token contract for Android/native clients. Browser code must stop depending on a JSON access token and authenticate with the verified cookie flow. Add response-shape tests for register, login, refresh and password-change, plus native compatibility tests. Do not change the response contract before browser session restoration is proven.
 
 ### AUTH-RATE-01 — Authentication rate limiter is process-local
 **Severity: Medium**
