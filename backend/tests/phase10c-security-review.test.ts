@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
-import { authRateLimiter } from '../src/common/middleware/rate-limit.middleware.js';
+import { AuthRateLimiter, authRateLimiter } from '../src/common/middleware/rate-limit.middleware.js';
 import { auditService } from '../src/common/services/audit.service.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
@@ -85,6 +85,37 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       csrfToken: cookies[NITYAAYU_CSRF_COOKIE],
     };
   }
+
+  it('shares rolling-window authentication limits across independent limiter instances', async () => {
+    const first = new AuthRateLimiter();
+    const second = new AuthRateLimiter();
+    first.configureForTests({ windowMs: 60000, maxAttempts: 1 });
+    second.configureForTests({ windowMs: 60000, maxAttempts: 1 });
+
+    const invoke = async (limiter: AuthRateLimiter) => {
+      const headers: Record<string, string> = {};
+      let error: unknown;
+      await limiter.middleware(
+        {
+          ip: '198.51.100.42',
+          baseUrl: '/api/v1/auth',
+          path: '/login',
+          body: { mobile: '9876500001' },
+          socket: { remoteAddress: '198.51.100.42' },
+        } as any,
+        { setHeader: (name: string, value: string) => { headers[name] = value; } } as any,
+        (err?: unknown) => { error = err; }
+      );
+      return { headers, error };
+    };
+
+    const outcomes = await Promise.all([invoke(first), invoke(second)]);
+    assert.equal(outcomes.filter((item) => !item.error).length, 1);
+    const limited = outcomes.find((item) => Boolean(item.error));
+    assert.ok(limited?.error);
+    assert.equal(limited?.headers['X-RateLimit-Remaining'], '0');
+    assert.equal(limited?.headers['Retry-After'], '60');
+  });
 
   it('1. clears stale HttpOnly session and CSRF cookies automatically when cookie session is expired, tampered, revoked, or deactivated', async () => {
     const adminSession = await bootstrapAndLoginSuperAdmin();

@@ -729,6 +729,16 @@ model PrivacyRequestRecord {
   @@index([requestType, status, updatedAt])
 }
 
+/// Pseudonymous authentication rate-limit attempts shared across backend instances.
+model AuthRateLimitAttempt {
+  id          String   @id @default(uuid())
+  bucketKey   String   @db.VarChar(64)
+  attemptedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([bucketKey, attemptedAt], map: "AuthRateLimitAttempt_bucket_attempted_idx")
+  @@index([attemptedAt], map: "AuthRateLimitAttempt_attempted_idx")
+}
+
 model PartnerProfile {
   id                          String                     @id @default(uuid())
   userId                      String                     @unique
