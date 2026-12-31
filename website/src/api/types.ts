@@ -56,7 +56,8 @@ export interface AuthenticatedUser {
 
 export interface AuthSessionResponse {
   user: AuthenticatedUser;
-  accessToken: string;
+  accessToken?: string;
+  csrfToken?: string;
   tokenType?: string;
   expiresIn: string;
 }
