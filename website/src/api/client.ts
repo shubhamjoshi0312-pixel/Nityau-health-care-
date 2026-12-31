@@ -181,9 +181,8 @@ const refreshBrowserAccessToken = createSingleFlight(async (): Promise<BrowserRe
         errorCode: `REFRESH_HTTP_${response.status}`,
       }) };
     }
-    const rotatedCsrfToken = (classification as { status: 'refreshed'; csrfToken: string }).csrfToken;
-    inMemoryCsrfToken = rotatedCsrfToken;
-    return { status: 'refreshed', csrfToken: rotatedCsrfToken };
+    inMemoryCsrfToken = classification.csrfToken;
+    return { status: 'refreshed', csrfToken: classification.csrfToken };
   } catch {
     return { status: 'transient', error: new ApiClientError({
       message: 'इंटरनेट या सर्वर की अस्थायी समस्या के कारण सत्र सत्यापित नहीं हो सका। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें।',
