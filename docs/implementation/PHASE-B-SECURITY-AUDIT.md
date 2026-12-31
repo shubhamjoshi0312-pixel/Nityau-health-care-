@@ -94,6 +94,26 @@ Do not mix these designs. The staging pair currently uses separate `*.onrender.c
 
 **Disposition:** root cause in deployed frontend code is confirmed; safe replacement architecture and live browser verification remain pending. Keep PR #294 Draft/unmerged; do not change CORS/cookie settings, merge, or deploy as part of this audit.
 
+**Additional implementation-plan findings (candidate source audit, 2026-12-31):**
+- Candidate `backend/src/app.ts` does not set `Access-Control-Allow-Credentials: true`; credentialed browser fetches will fail until exact-origin CORS explicitly enables credentials.
+- Candidate `verifySameOriginHeader()` compares host rather than the full scheme/host/port origin and returns true if Origin and Referer are both absent. Cookie-authenticated browser mutations and refresh/logout fallback must require a present, exact allowlisted origin and fail closed. Keep native Bearer behavior unchanged.
+- Candidate website reads the CSRF cookie using `document.cookie`. In a cross-origin API design, website JavaScript cannot read the API host's cookie. Add a credentialed, no-store `GET /auth/csrf` endpoint that returns only the CSRF value to an exact allowlisted website Origin; never expose refresh credentials.
+- Keep API cookies host-only on the API custom domain; do not set a broad `.nityaayu.co.in` Domain. Retain Secure + HttpOnly on session/refresh, non-HttpOnly CSRF, and test SameSite=Strict on same-site subdomains. Cookie clearing attributes must exactly match issuance attributes.
+- Browser register/login/change-password/refresh must return no access token in JSON; native Android Bearer responses must continue returning it. Test both contracts explicitly.
+- Preserve refresh rotation, replay detection, single-flight refresh, bounded retry, transient-error session preservation, and refresh-family logout revocation.
+
+**Implementation work package (not started):**
+1. Verify/provision a same-site API custom domain under `nityaayu.co.in`, TLS, DNS and explicit staging/production origins. Render Static Site rewrite rules are not a backend reverse proxy.
+2. Implement exact-origin credentialed CORS, strict preflight handling, `Vary: Origin`, and allow only the required headers. Never use wildcard origins with credentials.
+3. Harden Origin/Referer + CSRF validation; add CSRF bootstrap endpoint with no-store response and credentialed CORS.
+4. Centralize host-only cookie attributes and matching clear operations; retain secure refresh-token lifecycle.
+5. Separate browser/native auth response contracts; remove browser JSON token dependency without changing Android.
+6. Change website API/auth calls to `credentials: 'include'`; obtain CSRF through API endpoint; preserve single-flight refresh and safe retry/logout semantics.
+7. Add backend unit/integration tests, website auth tests, PostgreSQL refresh-rotation/replay tests, and Android compatibility tests.
+8. Verify in Chrome on real staging custom domains: login, accepted cookies, reload `/auth/me`, expiry refresh, CSRF mutation, replay rejection, logout revocation/clearing. Repeat origin checks before production release.
+
+**Exit criteria:** all tests pass; browser reload restores session; refresh rotates once and replay is rejected; CSRF/untrusted origins are rejected; logout revokes family and clears cookies; Android Bearer contract remains intact; actual staging/production origin tests pass. AUTH-SESSION-01 and AUTH-JSON-01 remain OPEN until these are proven.
+
 ### AUTH-JSON-01 — Browser authentication responses expose access tokens in JSON
 **Severity: Medium / candidate behavior confirmed; browser/native contract tests pending**
 
