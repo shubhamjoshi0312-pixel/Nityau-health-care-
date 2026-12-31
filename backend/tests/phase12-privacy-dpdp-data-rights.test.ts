@@ -546,6 +546,10 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
         clinicalNotes: 'Confidential diagnosis',
         patientAddress: 'Secret home address',
         accountNumber: '123456789012',
+        events: [
+          { label: 'safe event', password: 'array-secret', nested: [{ patientAddress: 'array-address', safe: true }] },
+          [{ clinicalNotes: 'array-clinical-secret', safe: 'nested-array-safe' }],
+        ],
       },
     });
     const redactionLogs = await prisma.auditLog.findMany({
@@ -562,6 +566,10 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     assert.equal(parsedDetails.clinicalNotes, undefined);
     assert.equal(parsedDetails.patientAddress, undefined);
     assert.equal(parsedDetails.accountNumber, undefined);
+    assert.deepEqual(parsedDetails.events, [
+      { label: 'safe event', nested: [{ safe: true }] },
+      [{ safe: 'nested-array-safe' }],
+    ]);
 
     // 5e. Session Expiry / Revocation during account requests must return 401 UNAUTHORIZED
     const logoutRes = await sendRequest(baseUrl, 'POST', '/api/v1/auth/logout', {
@@ -1249,6 +1257,39 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     );
     assert.ok(legacyAuditItem);
     assert.equal(legacyAuditItem.details, null);
+
+    // Generic Admin Audit API must recursively redact nested array payloads too.
+    await prisma.auditLog.create({
+      data: {
+        actorId: patient.userId,
+        action: AuditAction.PATIENT_PROFILE_UPDATED,
+        resourceType: 'AuditArrayVerification',
+        resourceId: 'audit-array-check-1',
+        detailsJson: JSON.stringify({
+          safe: 'visible',
+          events: [
+            { label: 'event', password: 'legacy-array-password', nested: [{ patientAddress: 'legacy-array-address', safe: true }] },
+            [{ clinicalNotes: 'legacy-array-clinical', safe: 'nested-array-value' }],
+          ],
+        }),
+      },
+    });
+    const arrayAuditResponse = await sendRequest(
+      baseUrl, 'GET', '/api/v1/admin/audit-logs?resourceType=AuditArrayVerification',
+      { token: opsAdmin.token }
+    );
+    assert.equal(arrayAuditResponse.status, 200);
+    const arrayAuditItem = arrayAuditResponse.body.data.items.find(
+      (item: any) => item.resourceId === 'audit-array-check-1'
+    );
+    assert.deepEqual(arrayAuditItem.details, {
+      safe: 'visible',
+      events: [
+        { label: 'event', nested: [{ safe: true }] },
+        [{ safe: 'nested-array-value' }],
+      ],
+    });
+
     const overview = await sendRequest(baseUrl, 'GET', '/api/v1/admin/privacy/overview', { token: opsAdmin.token });
     assert.equal(overview.status, 200);
     assert.ok(overview.body.data.grievances.some((item: any) => item.referenceId === referenceId));

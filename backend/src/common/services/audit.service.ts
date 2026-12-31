@@ -19,62 +19,13 @@ export interface AuditEventRecord extends AuditEventInput {
 }
 export const AuditEventRecord = {};
 
-const FORBIDDEN_AUDIT_KEYS = new Set([
-  'password',
-  'passwordhash',
-  'passwordsalt',
-  'token',
-  'accesstoken',
-  'refreshtoken',
-  'otp',
-  'testotp',
-  'pendingstartotp',
-  'pendingendotp',
-  'startotphash',
-  'endotphash',
-  'secret',
-  'accountnumber',
-  'ifsccode',
-  'upiid',
-  'accountdetailsencrypted',
-  'accountdestination',
-  'registrationnumber',
-  'registrationnumberencrypted',
-  'clinicaddress',
-  'clinicaddressencrypted',
-  'patientaddress',
-  'patientaddressencrypted',
-  'clinicalnotes',
-  'clinicalnotesencrypted',
-  'completionotp',
-  'completionotpciphertext',
-  'completionotphmac',
-  'webhooksignature',
-]);
-
-function sanitizeAuditDetails(
-  details?: Record<string, unknown>
-): Record<string, unknown> | undefined {
-  if (!details) return undefined;
-  const sanitized: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(details)) {
-    if (FORBIDDEN_AUDIT_KEYS.has(k.toLowerCase())) {
-      continue;
-    }
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      sanitized[k] = sanitizeAuditDetails(v as Record<string, unknown>);
-    } else {
-      sanitized[k] = v;
-    }
-  }
-  return sanitized;
-}
+import { sanitizeAuditPayload } from '../utils/audit-redaction.util.js';
 
 class AuditService {
   private readonly events: AuditEventRecord[] = [];
 
   async record(input: AuditEventInput, tx?: DatabaseClient): Promise<AuditEventRecord> {
-    const safeDetails = sanitizeAuditDetails(input.details);
+    const safeDetails = sanitizeAuditPayload(input.details) as Record<string, unknown> | undefined;
     const dbClient = tx || prisma;
 
     if (isDatabaseConnected()) {

@@ -13,6 +13,7 @@ import { UserRole } from '../../common/types/roles.enum.js';
 import { cryptoUtil } from '../../common/utils/crypto.util.js';
 import { generatePatientId } from '../../common/utils/patient-id.util.js';
 import { auditService } from '../../common/services/audit.service.js';
+import { sanitizeAuditDetailsObject } from '../../common/utils/audit-redaction.util.js';
 import { HomeCareService } from '../home-care/home-care.service.js';
 import type { HomeCareBookingResponse } from '../home-care/home-care.types.js';
 import type { SanitizedUserResponse } from '../auth/auth.service.js';
@@ -35,89 +36,6 @@ const RESTRICTED_ADMIN_ROLES = new Set<UserRole>([
   UserRole.SUPPORT_ADMIN,
 ]);
 
-const FORBIDDEN_DETAIL_KEYS = new Set([
-  'password',
-  'newpassword',
-  'currentpassword',
-  'passwordhash',
-  'passwordsalt',
-  'token',
-  'accesstoken',
-  'refreshtoken',
-  'otp',
-  'testotp',
-  'pendingstartotp',
-  'pendingendotp',
-  'startotphash',
-  'endotphash',
-  'secret',
-  'bootstraptoken',
-  'accountnumber',
-  'ifsccode',
-  'upiid',
-  'accountdetailsencrypted',
-  'accountdestination',
-  'registrationnumber',
-  'registrationnumberencrypted',
-  'clinicaddress',
-  'clinicaddressencrypted',
-  'patientaddress',
-  'patientaddressencrypted',
-  'clinicalnotes',
-  'clinicalnotesencrypted',
-  'completionotp',
-  'completionotpciphertext',
-  'completionotphmac',
-  'collectionotp',
-  'collectionotpciphertext',
-  'collectionotphmac',
-  'documentnumber',
-  'documentnumberencrypted',
-  'reportsummary',
-  'reportsummaryencrypted',
-  'reportcontent',
-  'reportcontentencrypted',
-  'reportbase64',
-  'reportpayloadencrypted',
-  'webhooksignature',
-]);
-
-function sanitizeUser(user: UserEntity): SanitizedUserResponse {
-  return {
-    id: user.id,
-    mobile: user.mobile,
-    role: user.role as UserRole,
-    fullName: user.fullName,
-    isActive: user.isActive,
-    lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
-    createdAt: user.createdAt.toISOString(),
-    updatedAt: user.updatedAt.toISOString(),
-  };
-}
-
-const LEGACY_PRIVACY_AUDIT_RESOURCE_TYPES = new Set([
-  'PrivacyAccountRequest',
-  'PrivacyDataRightsRequest',
-  'PrivacyGrievanceTicket',
-]);
-
-function sanitizeAuditDetailsObject(raw: unknown): Record<string, unknown> | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null;
-  }
-  const clean: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (FORBIDDEN_DETAIL_KEYS.has(k.toLowerCase())) {
-      continue;
-    }
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      clean[k] = sanitizeAuditDetailsObject(v);
-    } else {
-      clean[k] = v;
-    }
-  }
-  return clean;
-}
 
 function isConstantTimeMatch(provided: string, expected: string): boolean {
   const hashA = crypto.createHash('sha256').update(provided, 'utf8').digest();
