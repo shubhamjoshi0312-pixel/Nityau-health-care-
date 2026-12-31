@@ -110,13 +110,20 @@ The Phase A 27-migration candidate and Prisma schema baseline were verified on d
 
 **Operational cutover remains pending:** no staging/production migration, backfill, deployment, or merge was performed. Apply the forward migration only through a separately approved staging release process; keep this candidate on the implementation branch until that operational verification is authorized.
 
-### SEC-HEADERS-01 — Baseline headers exist, but CSP and HSTS are absent
+### SEC-HEADERS-01 — Static-site and HSTS response headers remain unverified
 **Severity: Medium**
 
-- API sets nosniff, frame denial, referrer and permissions policies.
-- No Content-Security-Policy or Strict-Transport-Security is configured in the inspected app middleware.
+**Read-only runtime/configuration evidence collected 2026-12-31:**
+- Render service metadata identifies the staging website as a static site on branch `feat/ayuvdwar-homepage-e2e`; latest live deploy commit is `f58ff9baa0d9d395542983f3114c0346b867875c`. Auto-deploy is off.
+- The staging backend is on branch `verify/commission-effective-window-staging`; latest live deploy commit is `e0898b7d2f97e87a536b34cf10e0708758dae5c7`. Auto-deploy is off.
+- The deployed backend global middleware sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`. No global CSP or HSTS is present in that middleware.
+- The backend Admin dashboard has a separate CSP: `default-src 'self'`, same-origin scripts/styles/connect/fonts, `img-src 'self' data:`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, and `form-action 'self'`. Its HTML loads only same-origin Admin CSS and JS.
+- The website is a Render Static Site. The repository's `render.yaml` does not define that static site or its header rules. Render documents static-site response headers as Dashboard-managed under Settings > Headers or as a Blueprint `headers` field; the read-only service metadata response does not expose the configured header rules.
+- Staging website, backend Admin and backend readiness URLs were not accessible through the available external page fetch, so no actual deployed response header values could be confirmed. HSTS may exist at the Render edge; absence from app middleware is not proof that the live response lacks it.
+- Website source dependencies that affect a future CSP include Google Fonts (`fonts.googleapis.com` / `fonts.gstatic.com`), Google Maps iframe content (`www.google.com`) and Nominatim reverse geocoding (`nominatim.openstreetmap.org`). The static service has `VITE_API_BASE_URL` and `VITE_ADMIN_CONSOLE_URL` variables, but their values were not read; exact API `connect-src` cannot yet be finalised.
+- Do not apply the backend's restrictive `Permissions-Policy` to the patient static-site document: camera, microphone and geolocation are required by future consultation/location flows. The existing backend policy applies to backend responses, not the separately hosted patient document.
 
-**Fix direction:** add a compatible admin-specific CSP after reviewing the served HTML/JS/CSS; add HSTS only for confirmed HTTPS hostnames. Do not apply a policy that blocks required patient video, camera, microphone or geolocation workflows.
+**Fix direction:** obtain the Render Dashboard Settings > Headers read-only inventory and verify actual `curl -I` response headers for the staging website and backend. Then prepare a source/asset-specific CSP and HSTS proposal; do not change settings, add headers, or deploy until the real API origin and all required third-party origins are confirmed.
 
 ## Controls verified and to preserve
 
