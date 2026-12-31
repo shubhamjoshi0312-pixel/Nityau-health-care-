@@ -228,6 +228,15 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
       process.env.WEB_APP_ORIGIN = 'https://staging.nityaayu.example.com';
       assert.equal(verifySameOriginHeader(proxiedOriginReq), true);
+      const missingOriginReq = { protocol: 'https', get: (name: string) => name.toLowerCase() === 'host' ? 'api.nityaayu.example.com' : undefined } as any;
+      assert.equal(verifySameOriginHeader(missingOriginReq), false);
+      const mismatchedPortReq = { protocol: 'https', get: (name: string) => {
+        const lower = name.toLowerCase();
+        if (lower === 'host') return 'internal-backend:3000';
+        if (lower === 'origin') return 'https://staging.nityaayu.example.com:444';
+        return undefined;
+      } } as any;
+      assert.equal(verifySameOriginHeader(mismatchedPortReq), false);
     } finally {
       if (previousWebOrigin === undefined) delete process.env.WEB_APP_ORIGIN;
       else process.env.WEB_APP_ORIGIN = previousWebOrigin;
