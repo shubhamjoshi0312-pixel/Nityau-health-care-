@@ -159,3 +159,34 @@ Do not mark Phase A complete yet. Inspect the complete diff and an introspected 
 3. an actual migration defect requiring a new forward-only migration.
 
 No live database changes were made. Production remains uninspected and all migrations/backfills remain blocked from live application.
+
+
+## Disposable PostgreSQL run — verified 2026-12-31
+
+Workflow run: `52772271263`  
+Candidate commit tested: `e05df0dcd88eed0ea91b362577ca0c10d3695f0c`  
+Result: **success** (21 successful steps, 0 failed).
+
+The workflow used isolated disposable PostgreSQL databases only:
+- Fresh install: all 27 current candidate migrations applied.
+- Upgrade simulation: previously deployed 15-file baseline applied, followed by current forward migrations.
+- Migration ledger: expected completed migration count and no incomplete/failed rows.
+- Fresh and upgrade schemas compared equal.
+- The 75-value `AuditAction` order matched in both databases and the Prisma enum.
+- The active-dispute partial unique index was present in both databases.
+
+The run also produced a diagnostic Prisma migration-to-schema diff. It is **not** a migration and was not applied. The generated SQL contains potentially destructive operations if applied blindly: dropping 13 foreign keys and 8 indexes, dropping columns (including booking/version, payment webhook metadata, refund reconciliation and payout supersession fields), changing many timestamp/string types/defaults, and recreating/renaming indexes. It also adds some indexes/one foreign key. These are evidence of a model-vs-migration representation mismatch, not authorization to mutate any database.
+
+The introspected Prisma schema was uploaded as a short-lived workflow artifact `ayuvdwar-phase-a-schema-evidence` (artifact ID `18249602079`, run `52772271263`). It is the evidence source for the next field-by-field reconciliation.
+
+### Phase A gate status
+
+- Fresh migration chain: **PASS**
+- Previously deployed baseline + forward upgrade: **PASS**
+- Migration ledger / checksum state: **PASS**
+- Fresh vs upgrade database equivalence: **PASS**
+- AuditAction catalog parity: **PASS**
+- Active-dispute index presence: **PASS**
+- Prisma model vs migration/schema representation: **BLOCKED — review required**
+
+Do not apply the generated diff, alter live schemas, run production/staging migrations, or proceed to Security Hardening until every destructive-looking difference is classified against the checked-in schema, migration SQL, and application usage. In particular, preserve booking/payment/refund/payout audit/history columns and all medical-document relations. No live DB or production changes were made by this run.
