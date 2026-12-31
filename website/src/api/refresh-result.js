@@ -13,7 +13,7 @@ export function classifyRefreshResponse(status, payload) {
     typeof payload.data === 'object' &&
     payload.data.user &&
     typeof payload.data.user === 'object'
-  ) return { status: 'refreshed' };
+  ) return { status: 'refreshed', csrfToken: typeof payload.data.csrfToken === 'string' ? payload.data.csrfToken : null };
 
   return { status: 'transient' };
 }
