@@ -173,8 +173,8 @@ export class AuthRateLimiter {
         ? req.body.mobile.trim().slice(0, 20)
         : 'any';
 
-    const specificKey = JSON.stringify([ip, routePath, mobileKey]);
-    const ipRouteKey = JSON.stringify([ip, routePath, '__ip_aggregate__']);
+    const specificKey = JSON.stringify(['specific', ip, routePath, mobileKey]);
+    const ipRouteKey = JSON.stringify(['ip-aggregate', ip, routePath]);
     const ipAggregateMax = isBootstrapRoute ? this.maxAttempts : this.maxAttempts * 3;
 
     res.setHeader('X-RateLimit-Limit', String(this.maxAttempts));

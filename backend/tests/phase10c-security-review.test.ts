@@ -115,6 +115,14 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     assert.ok(limited?.error);
     assert.equal(limited?.headers['X-RateLimit-Remaining'], '0');
     assert.equal(limited?.headers['Retry-After'], '60');
+
+    const storedAttempts = await testPrismaAdapter.authRateLimitAttempt.findMany({});
+    assert.equal(storedAttempts.length, 2);
+    assert.equal(
+      new Set(storedAttempts.map((item: any) => item.bucketKey)).size,
+      2,
+      'specific and IP aggregate buckets must remain distinct even if a submitted mobile resembles the aggregate label'
+    );
   });
 
   it('1. clears stale HttpOnly session and CSRF cookies automatically when cookie session is expired, tampered, revoked, or deactivated', async () => {
