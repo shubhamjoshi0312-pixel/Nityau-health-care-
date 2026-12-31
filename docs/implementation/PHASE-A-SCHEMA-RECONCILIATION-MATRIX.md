@@ -76,3 +76,8 @@ The post-patch disposable diff contained only candidate-added indexes plus one i
 The remaining candidate-only index set is intentionally empty at this baseline. The service-partner search continues to use the original category/status/city composite and service-pincode index; additional composite search indexes can be introduced later only with measured query plans and a forward-only migration. The three commission override lookups remain covered by the existing partial unique indexes created in CP45.
 
 The final schema-only index correction requires another exact-commit run of both CI workflows and a disposable diff. No migration file or live database has been changed by this index correction.
+
+
+## Final residual rename correction — 2026-12-31
+
+The exact disposable PostgreSQL introspection for commit `c61860ba771f2055c63b54dce5f91234137a5cc1` reported one remaining diagnostic statement: rename index `PartnerLabTestSelection_partnerProfileId_serviceCode_deliveryMo` to `PartnerLabTestSelection_partnerProfileId_serviceCode_delive`. The introspected existing identifier is 63 characters and is the canonical deployed name. The Prisma `map` is therefore corrected to the exact introspected identifier `PartnerLabTestSelection_partnerProfileId_serviceCode_deliveryMo`; the shorter `..._delive` mapping was incorrect. This is a Prisma schema-only name reconciliation, not a database rename or migration. Both CI workflows and the disposable fresh/upgrade diff must be rerun on the resulting exact commit before Phase A can pass.

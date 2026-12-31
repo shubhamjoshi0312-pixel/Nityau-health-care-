@@ -878,7 +878,7 @@ model PartnerLabTestSelection {
   createdAt         DateTime               @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
 
-  @@unique([partnerProfileId, serviceCode, deliveryMode], map: "PartnerLabTestSelection_partnerProfileId_serviceCode_delive")
+  @@unique([partnerProfileId, serviceCode, deliveryMode], map: "PartnerLabTestSelection_partnerProfileId_serviceCode_deliveryMo")
   @@index([partnerProfileId, status])
   @@index([status, submittedAt])
 }
