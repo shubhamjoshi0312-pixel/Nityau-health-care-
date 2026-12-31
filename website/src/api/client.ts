@@ -25,6 +25,8 @@ export const API_BASE_URL = RAW_BASE_URL.endsWith('/')
 export const ADMIN_CONSOLE_URL = import.meta.env.VITE_ADMIN_CONSOLE_URL || '/admin';
 
 let inMemoryAccessToken: string | null = null;
+let inMemoryCsrfToken: string | null = null;
+let csrfBootstrapPromise: Promise<string> | null = null;
 let onUnauthorizedListener: (() => void) | null = null;
 
 // In-flight GET request deduplication map (keyed by token fingerprint + URL)
@@ -71,6 +73,8 @@ export function getInMemoryAccessToken(): string | null {
 
 export function clearInMemorySession(): void {
   inMemoryAccessToken = null;
+  inMemoryCsrfToken = null;
+  csrfBootstrapPromise = null;
   clearVolatileApiCaches();
 }
 
@@ -114,9 +118,33 @@ type BrowserRefreshResult =
  * A definitive 401 means the refresh credential is no longer usable. Network, 5xx,
  * malformed responses, and CSRF/origin rejections must not silently log the user out.
  */
+async function getCsrfToken(): Promise<string> {
+  if (inMemoryCsrfToken) return inMemoryCsrfToken;
+  if (!csrfBootstrapPromise) {
+    csrfBootstrapPromise = fetch(`${API_BASE_URL}/auth/csrf`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+      cache: 'no-store',
+    }).then(async (response) => {
+      if (!response.ok) throw new Error(`CSRF bootstrap failed: HTTP ${response.status}`);
+      const payload = await response.json() as ApiEnvelope<{ csrfToken?: string }>;
+      const token = payload?.data?.csrfToken;
+      if (!payload?.success || typeof token !== 'string' || token.length < 32) {
+        throw new Error('CSRF bootstrap response was invalid');
+      }
+      inMemoryCsrfToken = token;
+      return token;
+    }).finally(() => { csrfBootstrapPromise = null; });
+  }
+  return csrfBootstrapPromise;
+}
+
 const refreshBrowserAccessToken = createSingleFlight(async (): Promise<BrowserRefreshResult> => {
-  const csrfToken = readCsrfCookie();
-  if (!csrfToken) {
+  let csrfToken: string;
+  try {
+    csrfToken = await getCsrfToken();
+  } catch {
     return {
       status: 'rejected',
       error: new ApiClientError({
@@ -131,69 +159,36 @@ const refreshBrowserAccessToken = createSingleFlight(async (): Promise<BrowserRe
     const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
-      credentials: 'same-origin',
+      credentials: 'include',
+      cache: 'no-store',
     });
-
     let payload: unknown = null;
     if (response.status >= 200 && response.status < 300) {
-      try {
-        payload = await response.json();
-      } catch {
-        payload = null;
-      }
+      try { payload = await response.json(); } catch { payload = null; }
     }
-
     const classification = classifyRefreshResponse(response.status, payload);
     if (classification.status === 'invalid') return { status: 'invalid' };
     if (classification.status === 'rejected') {
-      return {
-        status: 'rejected',
-        error: new ApiClientError({
-          message: 'सुरक्षा सत्यापन असफल हुआ। कृपया पेज रीफ्रेश करके पुनः प्रयास करें। (Refresh was blocked by a security check. Reload and try again.)',
-          statusCode: 403,
-          errorCode: 'REFRESH_SECURITY_REJECTED',
-        }),
-      };
+      return { status: 'rejected', error: new ApiClientError({
+        message: 'सुरक्षा सत्यापन असफल हुआ। कृपया पेज रीफ्रेश करके पुनः प्रयास करें। (Refresh was blocked by a security check.)',
+        statusCode: 403, errorCode: 'REFRESH_SECURITY_REJECTED',
+      }) };
     }
     if (classification.status === 'transient') {
-      return {
-        status: 'transient',
-        error: new ApiClientError({
-          message: 'सत्र सत्यापित करने वाला सर्वर अभी उपलब्ध नहीं है। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Session recovery is temporarily unavailable. Your session has been preserved; please retry.)',
-          statusCode: response.status >= 500 ? response.status : 502,
-          errorCode: `REFRESH_HTTP_${response.status}`,
-        }),
-      };
+      return { status: 'transient', error: new ApiClientError({
+        message: 'सत्र सत्यापित करने वाला सर्वर अभी उपलब्ध नहीं है। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें।',
+        statusCode: response.status >= 500 ? response.status : 502,
+        errorCode: `REFRESH_HTTP_${response.status}`,
+      }) };
     }
-
-    setInMemoryAccessToken(classification.accessToken);
     return { status: 'refreshed' };
   } catch {
-    return {
-      status: 'transient',
-      error: new ApiClientError({
-        message: 'इंटरनेट या सर्वर की अस्थायी समस्या के कारण सत्र सत्यापित नहीं हो सका। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (A temporary network/server issue prevented session recovery. Your session has been preserved; please retry.)',
-        statusCode: 0,
-        errorCode: 'REFRESH_NETWORK_ERROR',
-        isNetworkError: true,
-      }),
-    };
+    return { status: 'transient', error: new ApiClientError({
+      message: 'इंटरनेट या सर्वर की अस्थायी समस्या के कारण सत्र सत्यापित नहीं हो सका। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें।',
+      statusCode: 0, errorCode: 'REFRESH_NETWORK_ERROR', isNetworkError: true,
+    }) };
   }
 });
-
-function readCsrfCookie(): string | null {
-  if (typeof document === 'undefined' || !document.cookie) {
-    return null;
-  }
-  const match = document.cookie
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith('nityaayu_csrf='));
-  if (!match) {
-    return null;
-  }
-  return decodeURIComponent(match.substring('nityaayu_csrf='.length));
-}
 
 export class ApiClientError extends Error {
   public readonly statusCode: number;
@@ -289,10 +284,10 @@ export async function apiRequest<T>(
       headers['Authorization'] = `Bearer ${inMemoryAccessToken}`;
     }
 
-    const csrfToken = readCsrfCookie();
-    if (csrfToken && method !== 'GET') {
-      headers['X-CSRF-Token'] = csrfToken;
-    }
+    const csrfToken = method !== 'GET' && !['/auth/login', '/auth/register'].includes(normalizedPath)
+      ? await getCsrfToken()
+      : null;
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
 
     let response: Response;
     const controller = new AbortController();
@@ -301,7 +296,7 @@ export async function apiRequest<T>(
       response = await fetch(url, {
         method,
         headers,
-        credentials: 'same-origin', // Accept and send the backend's HttpOnly session cookie through the production same-origin /api/v1 rewrite.
+        credentials: 'include', // Required for the separately hosted API's host-only HttpOnly session cookies.
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,
       });
@@ -331,17 +326,14 @@ export async function apiRequest<T>(
         if (inMemoryAccessToken) {
           headers.Authorization = `Bearer ${inMemoryAccessToken}`;
         }
-        const refreshedCsrf = readCsrfCookie();
-        if (refreshedCsrf && method !== 'GET') {
-          headers['X-CSRF-Token'] = refreshedCsrf;
-        }
+        if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
         const retryController = new AbortController();
         const retryTimer = window.setTimeout(() => retryController.abort(), 75000);
         try {
           return await fetch(url, {
             method,
             headers,
-            credentials: 'same-origin',
+            credentials: 'include',
             body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
             signal: retryController.signal,
           });
