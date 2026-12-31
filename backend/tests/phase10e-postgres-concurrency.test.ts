@@ -221,6 +221,8 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     // Provision Nurse 1 and Nurse 2 and create matching availability slots
     const nurse1Create = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminCookieHeader)
       .set(CSRF_HEADER_NAME, csrfToken)
       .send({
@@ -238,6 +240,8 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
 
     const nurse2Create = await request(app)
       .post('/api/v1/admin/users')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminCookieHeader)
       .set(CSRF_HEADER_NAME, csrfToken)
       .send({
@@ -277,7 +281,9 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     const [concurrentBookingA, concurrentBookingB] = await Promise.all([
       request(app)
         .post('/api/v1/staff/home-care/assignments')
-        .set('Cookie', adminCookieHeader)
+        .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', adminCookieHeader)
         .set(CSRF_HEADER_NAME, csrfToken)
         .send({
           bookingId: booking1Id,
@@ -286,7 +292,9 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
         }),
       request(app)
         .post('/api/v1/staff/home-care/assignments')
-        .set('Cookie', adminCookieHeader)
+        .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', adminCookieHeader)
         .set(CSRF_HEADER_NAME, csrfToken)
         .send({
           bookingId: booking1Id,
@@ -318,6 +326,8 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     // Now booking1Id can be assigned to the other nurse, AND winningAvailId can be assigned to booking2Id!
     const reassignBooking1 = await request(app)
       .post('/api/v1/staff/home-care/assignments')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminCookieHeader)
       .set(CSRF_HEADER_NAME, csrfToken)
       .send({
@@ -330,6 +340,8 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
 
     const reuseReleasedSlotOnBooking2 = await request(app)
       .post('/api/v1/staff/home-care/assignments')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminCookieHeader)
       .set(CSRF_HEADER_NAME, csrfToken)
       .send({
@@ -371,6 +383,8 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
 
     const assignBooking3 = await request(app)
       .post('/api/v1/staff/home-care/assignments')
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', adminCookieHeader)
       .set(CSRF_HEADER_NAME, csrfToken)
       .send({
