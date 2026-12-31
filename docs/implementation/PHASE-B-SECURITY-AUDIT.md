@@ -311,3 +311,30 @@ This checkpoint supersedes the earlier pending-only descriptions of AUTH-SESSION
 - Required runtime acceptance remains: browser login; cookie attributes and acceptance; reload restores `/auth/me`; expired access token rotates refresh once; replay is rejected; CSRF and untrusted origins fail; logout revokes and clears cookies; Android Bearer response remains unchanged.
 
 **Status:** backend candidate implementation substantially in place; latest post-CI changes pending rerun; website build and real-domain browser acceptance pending. No merge, PR creation, deployment, live migration, secret change, real payment, refund, or payout was performed.
+
+
+## Browser session candidate — website and backend CI checkpoint, 2026-12-31
+
+This is the latest CI checkpoint for the candidate implementation. It supersedes the earlier note that the Website build had not run.
+
+- Candidate tested commit: `d37acc1fa02409d2381550c6dbc7e1d8986108d8`.
+- Website CI **#1059**, run `52903809594`: success.
+  - Website unit tests: success.
+  - TypeScript type-check and Vite production build: success.
+- Backend CI **#1241**, run `52903809656`: success.
+  - Disposable PostgreSQL migrations: success.
+  - Prisma Client generation: success.
+  - Backend tests: **180 passed, 0 failed**.
+  - Backend TypeScript/build: success.
+- Website CI was enabled on this isolated implementation branch by adding it to the workflow branch filters; the existing staging branch trigger remains unchanged.
+- Two earlier website build attempts exposed a stale TypeScript declaration for `classifyRefreshResponse`. The declaration was corrected to `csrfToken`; the temporary unsafe cast was removed. The successful run above includes the corrected declaration and typed refresh result.
+- No live Render, DNS, TLS, environment-variable, database, or production configuration was changed.
+
+### Remaining AUTH-SESSION-01 acceptance gates
+
+1. Confirm and provision the intended API custom domain under the website's registrable domain, with TLS. Current Render metadata did not establish that this domain is attached.
+2. Configure the exact staging and production website origins and the API base URL through separately authorized deployment configuration.
+3. In a real browser, verify login cookies and attributes, reload restoring `/auth/me`, access-token expiry and refresh rotation, refresh replay rejection, CSRF/untrusted-origin rejection, logout revocation/cookie clearing, and Android Bearer compatibility.
+4. Verify deployed website security headers (including HSTS and camera/microphone/geolocation policy) independently of API headers.
+
+**Status:** Candidate backend and website code pass their CI suites. AUTH-SESSION-01 is not runtime-verified and Phase B is not complete until the real-domain browser acceptance gates pass. No PR was created; no merge, deployment, live migration, credential/secret change, payment, refund, or payout was performed.
