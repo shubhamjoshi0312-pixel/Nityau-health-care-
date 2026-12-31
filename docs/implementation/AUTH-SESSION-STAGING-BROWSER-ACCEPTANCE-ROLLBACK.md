@@ -130,3 +130,20 @@ Therefore:
 - Candidate CI: Backend CI and Website CI completed successfully on candidate commit `0601960f0007a05814150ad26d6b7dbe40b01aa9` (push event).
 - Browser acceptance B01–B15: NOT RUN / NOT VERIFIED.
 - AUTH-SESSION-01 runtime exit: BLOCKED pending a no-cost, reliable browser session topology and real browser tests.
+
+## 11. Render Free-plan capability clarification — 2026-12-31
+
+Official Render documentation reviewed after the previous update:
+- Free web services support custom domains and managed TLS certificates.
+- Hobby workspace includes two custom domains; additional custom domains are listed at USD 0.25/month each.
+- Free web services spin down after 15 minutes without inbound traffic and typically take about one minute to spin back up.
+
+References:
+- https://render.com/docs/free
+- https://render.com/docs/custom-domains
+
+Interpretation:
+- A backend custom domain does not inherently require upgrading the backend compute instance from Free.
+- If the dashboard asks for a workspace-plan change or an additional-domain charge, do not accept it. First inspect the workspace's current custom-domain allocation and determine whether the limit is already consumed.
+- This clarification does not authorize adding the backend domain, paying for an extra domain, changing DNS, or changing the workspace plan.
+- Free backend cold-start behavior must be considered in browser acceptance; distinguish a cold-start delay from an authentication/session failure.
