@@ -93,17 +93,22 @@ The Phase A 27-migration candidate and Prisma schema baseline were verified on d
 ### AUTH-RATE-01 — Authentication rate limiter is process-local
 **Severity: Medium**
 
-**Candidate implementation committed; final PostgreSQL concurrency CI verification pending.**
+<badge color="success">Candidate implementation CI verified</badge>
 
 - Replaced the process-local Map with PostgreSQL-backed rolling-window attempt rows in `AuthRateLimitAttempt`.
-- Each attempt stores only HMAC-SHA256 pseudonyms of the IP/route/mobile key; raw IP addresses and mobile numbers are not persisted.
-- The specific and IP aggregate limits are checked and consumed in one Serializable transaction, with bounded serialization retries.
-- Bootstrap retains its IP-only aggregate policy; other routes retain the per-mobile and IP aggregate policies.
-- The limiter fails closed with 503 if shared PostgreSQL protection is unavailable.
-- Opportunistic cleanup is throttled per process and deletes at most 1,000 expired rows per pass.
+- Each attempt stores only HMAC-SHA256 pseudonyms of the IP/route/mobile key; raw IP addresses and mobile numbers are not persisted. The keyed hash uses the already-provisioned `JWT_ACCESS_SECRET`, consistently shared across backend instances.
+- Specific and IP aggregate limits are checked and consumed in one PostgreSQL Serializable transaction.
+- Serialization conflicts receive up to five bounded retries with jitter to avoid lockstep collisions across instances.
+- Bootstrap retains its IP-only aggregate policy; other protected routes retain per-mobile and IP aggregate limits.
+- The limiter fails closed with 503 if PostgreSQL protection is unavailable.
+- Opportunistic cleanup runs no more than once per 30 seconds per process and deletes at most 1,000 expired rows per pass.
 
-**Verification plan:** disposable PostgreSQL test uses two independent Prisma clients to exercise concurrent attempts, persistence across a fresh limiter instance, distinct mobile keys and rolling-window expiry. No live database migration or deployment is part of this candidate change.
+**CI evidence**
+- Backend CI #1201 — run `52893705572`, commit `c8e198cb05b43b682844d0ffe81370372a6bd6b6`: disposable PostgreSQL migrations, Prisma Client generation, full backend automated tests including AUTH-RATE-01 PostgreSQL tests, and TypeScript/backend build all passed.
+- PostgreSQL test used two independent Prisma clients and verified concurrent limit enforcement (one request allowed, one rejected), persistence across a fresh limiter instance, distinct mobile keys within the IP aggregate allowance, and rolling-window expiry.
+- Migration baseline #37 — run `52892489659`: fresh install and upgrade simulation passed with 29 successful migrations and no schema drift.
 
+**Operational cutover remains pending:** no staging/production migration, backfill, deployment, or merge was performed. Apply the forward migration only through a separately approved staging release process; keep this candidate on the implementation branch until that operational verification is authorized.
 
 ### SEC-HEADERS-01 — Baseline headers exist, but CSP and HSTS are absent
 **Severity: Medium**
