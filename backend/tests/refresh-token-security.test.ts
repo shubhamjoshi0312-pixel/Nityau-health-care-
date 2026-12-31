@@ -176,7 +176,8 @@ describe('Secure refresh-token rotation', () => {
       .set('Cookie', [csrfPair, refreshPair].join('; '))
       .set('X-CSRF-Token', csrfValue);
     assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
-    assert.ok(rotated.body.data.accessToken);
+    assert.equal(rotated.body.data.accessToken, undefined);
+    assert.equal(typeof rotated.body.data.csrfToken, 'string');
     assert.ok(!JSON.stringify(rotated.body).includes(refreshPair.split('=')[1]));
     const replacementCookie = (rotated.headers['set-cookie'] as string[]).find((cookie) =>
       cookie.startsWith('nityaayu_refresh=')
