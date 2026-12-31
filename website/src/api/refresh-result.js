@@ -12,8 +12,10 @@ export function classifyRefreshResponse(status, payload) {
     payload.data &&
     typeof payload.data === 'object' &&
     payload.data.user &&
-    typeof payload.data.user === 'object'
-  ) return { status: 'refreshed', csrfToken: typeof payload.data.csrfToken === 'string' ? payload.data.csrfToken : null };
+    typeof payload.data.user === 'object' &&
+    typeof payload.data.csrfToken === 'string' &&
+    payload.data.csrfToken.length >= 32
+  ) return { status: 'refreshed', csrfToken: payload.data.csrfToken };
 
   return { status: 'transient' };
 }
