@@ -330,6 +330,15 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(clinicalCaps.canDispatchBookings, false);
     assert.equal(clinicalCaps.canViewAuditLogs, true);
     assert.equal(supportCaps.canViewAuditLogs, false);
+    assert.equal(supportCaps.canViewClinicalDetails, false);
+
+    // The shipped embedded dashboard JavaScript must enforce the same PHI boundary.
+    const dashboardScript = await request(app).get('/admin/app.js');
+    assert.equal(dashboardScript.status, 200);
+    assert.match(
+      dashboardScript.text,
+      /canViewClinicalDetails:\s*role\s*!==\s*'FINANCE_ADMIN'\s*&&\s*role\s*!==\s*'SUPPORT_ADMIN'/
+    );
   });
 
   it('7. supports full cookie-authenticated booking queue, booking detail, staff matching, and assignment dispatch workflow', async () => {
