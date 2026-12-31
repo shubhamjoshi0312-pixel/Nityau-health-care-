@@ -545,6 +545,8 @@ model Patient {
   updatedAt                   DateTime             @updatedAt
 
   @@index([city, pincode])
+  MedicalDocument                 MedicalDocument[]
+  MedicalDocumentShare            MedicalDocumentShare[]
 }
 
 model PatientConsent {
