@@ -32,7 +32,7 @@ The generated diff is diagnostic only. It has not been applied to any database. 
 
 ## Original indexes preserved
 
-The CP45 migration creates the following indexes which the candidate model had replaced with indexes over different columns. The schema patch preserves these original indexes by explicit `map` names and keeps the candidate's additional query indexes rather than silently deleting the deployed indexes:
+The CP45 migration creates the following indexes which the candidate model had replaced with indexes over different columns. The schema patch preserves these original indexes by explicit `map` names rather than silently deleting or renaming deployed indexes:
 
 | Original database index | Original columns |
 |---|---|
@@ -45,7 +45,7 @@ The CP45 migration creates the following indexes which the candidate model had r
 | `PlatformCommissionConfig_scope_active_idx` | `scopeType, isActive, effectiveFrom` |
 | `PlatformRefundReserveLedger_account_type_created_idx` | `reserveAccountId, entryType, createdAt` |
 
-The 20 index rename operations in the diagnostic diff are represented with explicit Prisma `map` names where the indexed column set is unchanged. This prevents a schema-only reconciliation from renaming existing production indexes unnecessarily. Candidate-only indexes remain additive and are subject to the final disposable-database diff review.
+The unchanged index names are represented with explicit Prisma `map` names. Candidate-only indexes without query-plan/workload evidence were removed from the model; the final candidate adds no unverified index DDL.
 
 ## Schema-only patch contents
 
@@ -57,16 +57,9 @@ The candidate schema patch:
 - restores the eight original indexes and maps the 20 unchanged index names;
 - does not edit any applied migration SQL or migration ledger row.
 
-## Verification still required
+## Verification result
 
-This patch is not a Phase A pass until the following are complete on a disposable PostgreSQL instance:
-1. Prisma format and schema validation;
-2. Fresh install and deployed-baseline upgrade;
-3. Introspected schema comparison after the patch;
-4. Review of any remaining diff, including index semantics and FK actions;
-5. Backend CI and migration-baseline workflow success on the exact same candidate commit.
-
-No staging or production database has been changed. No deployment, merge, payout, refund, or payment action has been performed. Phase A remains **BLOCKED** pending these checks.
+All required disposable PostgreSQL and exact-commit CI checks were completed successfully on candidate commit `3c617fcedcbc324e17474634df42f97e125c0440`; see the final verification section below. No diagnostic SQL was applied to any database. No staging or production database was changed. No deployment, merge, payout, refund, or payment action was performed.
 
 
 ## Final index reconciliation decision — 2026-12-31
@@ -81,3 +74,22 @@ The final schema-only index correction requires another exact-commit run of both
 ## Final residual rename correction — 2026-12-31
 
 The exact disposable PostgreSQL introspection for commit `c61860ba771f2055c63b54dce5f91234137a5cc1` reported one remaining diagnostic statement: rename index `PartnerLabTestSelection_partnerProfileId_serviceCode_deliveryMo` to `PartnerLabTestSelection_partnerProfileId_serviceCode_delive`. The introspected existing identifier is 63 characters and is the canonical deployed name. The Prisma `map` is therefore corrected to the exact introspected identifier `PartnerLabTestSelection_partnerProfileId_serviceCode_deliveryMo`; the shorter `..._delive` mapping was incorrect. This is a Prisma schema-only name reconciliation, not a database rename or migration. Both CI workflows and the disposable fresh/upgrade diff must be rerun on the resulting exact commit before Phase A can pass.
+
+
+## Final exact-commit verification — 2026-12-31
+
+Candidate commit: `3c617fcedcbc324e17474634df42f97e125c0440`.
+
+- Migration Baseline workflow [#32](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52879164059): completed/success.
+- Backend CI [#1181](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52879164039): completed/success.
+- Fresh install: 27/27 migrations successful.
+- Upgrade simulation: deployed 15-migration baseline plus current forward chain successful.
+- Repeated deploy: idempotent.
+- Both disposable ledgers: exactly 27 successful rows.
+- Prisma migration end state matches `schema.prisma`.
+- Fresh-install and upgrade schemas are identical.
+- AuditAction enum order and active-dispute partial unique index verified.
+- Backend automated tests (including PostgreSQL integration), Prisma Client generation and TypeScript build passed.
+- Final diagnostic `current-schema-drift.sql` is empty apart from the comment `-- This is an empty migration.`.
+
+The workflow logs explicitly confirm that all PostgreSQL instances were ephemeral GitHub Actions service containers; no Neon or Render database was used. Phase A's candidate migration-baseline and Prisma schema-reconciliation exit criteria are therefore **PASS**. This is not authorization to merge, deploy, or migrate a live database.

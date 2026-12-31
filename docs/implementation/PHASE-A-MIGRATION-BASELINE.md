@@ -1,7 +1,7 @@
 # AYUVDWAR Phase A — Canonical Migration Baseline
 
 **Prepared:** 2026-12-30  
-**Status:** Baseline evidence captured; migration changes intentionally blocked pending full-chain verification.
+**Status:** Phase A disposable migration and Prisma schema reconciliation gates PASSED on candidate commit `3c617fcedcbc324e17474634df42f97e125c0440`. Live/staging schema changes remain separately blocked.
 
 ## Working branch
 
@@ -65,3 +65,35 @@ This is a material migration-history divergence. The Main DDL files must not be 
 The original migration SQL has now been mapped against the residual 326-line diagnostic diff. High-risk differences include password and refund defaults, commission scope default, booking financial defaults, updatedAt defaults, CP45 timestamp precision, bounded VARCHAR lengths, reserve-account key typing, and eight original indexes whose column sets had been changed in the candidate model. A schema-only correction has been prepared; see [PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md](./PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md).
 
 The schema correction still requires Prisma validation and fresh/upgrade disposable PostgreSQL comparison. No diagnostic SQL was applied. No live database, migration ledger, deployment, or production configuration was changed. Phase A remains blocked.
+
+
+## Final Phase A verification — 2026-12-31
+
+**Exact candidate commit:** `3c617fcedcbc324e17474634df42f97e125c0440`  
+**Branch:** `implementation/ayuvdwar-phase-a-baseline`
+
+Successful GitHub Actions runs on this exact commit:
+- [AYUVDWAR Prisma Migration Baseline #32](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52879164059) — completed/success.
+- [Backend CI #1181](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52879164039) — completed/success.
+
+Disposable PostgreSQL baseline evidence:
+- Fresh install applied all 27 current migrations successfully.
+- Upgrade simulation applied the previously deployed 15-migration baseline, then the current forward chain successfully.
+- Repeated migration deploy was idempotent.
+- Each disposable database recorded exactly 27 successful migration rows.
+- Prisma migration end state matched `schema.prisma`.
+- Fresh-install and upgrade database schemas were identical.
+- AuditAction enum ordering and active-dispute partial unique index checks passed.
+- Diagnostic `current-schema-drift.sql` contains only `-- This is an empty migration.`; zero corrective DDL statements remain.
+- Artifact: `ayuvdwar-phase-a-schema-evidence`, ID `18293499046`.
+
+Backend CI evidence:
+- Prisma migrations on disposable CI PostgreSQL passed.
+- Prisma Client generation passed.
+- Backend automated tests including PostgreSQL integration passed.
+- Backend TypeScript/build step passed.
+- Dependency vulnerability reporting step completed; see workflow logs for the actual report (this is not a claim of zero vulnerabilities).
+
+All PostgreSQL databases used for these CI checks were ephemeral GitHub Actions service containers. No Neon or Render database was used by these final verification runs. No live database migration, deployment, merge, payout, refund, or real payment was performed.
+
+**Phase A exit decision:** PASS for the candidate migration baseline and Prisma schema reconciliation scope. This does not authorize applying migrations to staging/production or merging/deploying the branch. Production database mapping, backup/restore evidence, and a separately approved release procedure remain prerequisites for any live migration.

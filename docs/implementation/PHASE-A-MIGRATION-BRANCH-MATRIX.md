@@ -226,3 +226,24 @@ A follow-up disposable CI run was triggered on the corrected schema commit `ae54
 A schema-only reconciliation patch is prepared on the implementation branch. It restores source-migration defaults, CP45 timestamp precision and bounded varchar declarations, reserve FK key typing, original CP45 indexes, and unchanged index names. The detailed field/index decisions are recorded in [PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md](./PHASE-A-SCHEMA-RECONCILIATION-MATRIX.md).
 
 The patch is not yet validated by CI. The next gate is Prisma format/validation plus the fresh-install and deployed-baseline upgrade diagnostic on the exact candidate commit. Do not treat this checkpoint as Phase A completion. No live database, deployment, merge, or release was changed.
+
+
+## Final candidate verification checkpoint — 2026-12-31
+
+This section supersedes earlier historical "NOT RUN"/"BLOCKED" statements above for the final candidate branch only; those statements accurately describe the earlier checkpoints.
+
+- Exact working branch head: `3c617fcedcbc324e17474634df42f97e125c0440`.
+- Candidate migration directory: 27 SQL migration files.
+- The previously deployed 15-file baseline plus current forward migrations passed disposable PostgreSQL upgrade simulation.
+- Fresh install passed all 27 migrations; upgrade simulation passed; repeated deploy was idempotent.
+- Both disposable ledgers contained exactly 27 successful migration records.
+- Fresh and upgraded schemas were identical.
+- Prisma migration end state matched `schema.prisma`; final diagnostic drift SQL was empty (only the empty-migration comment).
+- AuditAction enum order and active-dispute partial unique index checks passed.
+- Backend automated tests, PostgreSQL integration tests, Prisma Client generation and TypeScript build passed.
+
+Exact-commit workflow evidence:
+- [Migration Baseline #32 — success](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52879164059).
+- [Backend CI #1181 — success](https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions/runs/52879164039).
+
+The final evidence was produced on disposable GitHub Actions PostgreSQL containers only. No live Neon/Render migration, deployment, merge or production mutation occurred. The clinical branch was not merged wholesale; the selective clinical migration port remains part of the candidate branch's forward-only history.
