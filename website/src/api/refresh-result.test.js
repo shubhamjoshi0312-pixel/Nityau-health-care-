@@ -28,6 +28,22 @@ test('successful refresh validates cookie-only response and returns the refreshe
   );
 });
 
+test('successful refresh rejects any JSON access or refresh credential leakage', () => {
+  for (const credentialField of ['accessToken', 'refreshToken']) {
+    assert.deepEqual(
+      classifyRefreshResponse(200, {
+        success: true,
+        data: {
+          user: { id: 'user-1' },
+          csrfToken: 'c'.repeat(64),
+          [credentialField]: 'must-not-be-exposed',
+        },
+      }),
+      { status: 'transient' }
+    );
+  }
+});
+
 test('malformed success response is transient, not logout', () => {
   assert.deepEqual(
     classifyRefreshResponse(200, { success: true, data: {} }),
