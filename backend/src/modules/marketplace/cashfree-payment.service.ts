@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import {
+  AuditAction,
   MarketplaceBookingStatus,
   MarketplacePaymentStatus,
   MarketplaceRefundStatus,
@@ -10,6 +11,7 @@ import {
   RefundAllocationMode,
 } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error.js';
+import { auditService } from '../../common/services/audit.service.js';
 import { ErrorCodes, type ErrorCode } from '../../common/errors/error-codes.js';
 import { prisma, runSerializableTransaction } from '../../database/prisma.js';
 import { SLOT_RELEASE_TERMINAL_STATUSES } from './marketplace.types.js';
@@ -411,7 +413,9 @@ export class CashfreePaymentService {
       fail('Cashfree order was not found in the active Sandbox environment.', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
     if (paymentStatus !== 'SUCCESS') {
-      if (order.status !== 'PAID') {
+      // Once a successful capture (or a conflict requiring review) has been
+      // recorded, late FAILED/PENDING notifications must not downgrade it.
+      if (order.status !== 'PAID' && order.status !== 'REQUIRES_REVIEW') {
         await prisma.cashfreePaymentOrder.update({
           where: { id: order.id },
           data: { cfPaymentStatus: paymentStatus || 'PENDING', lastVerifiedAt: new Date() },
@@ -497,7 +501,7 @@ export class CashfreePaymentService {
           },
         });
         if (!existingReceipt) {
-          await tx.paymentWebhookEventReceipt.create({
+          const conflictReceipt = await tx.paymentWebhookEventReceipt.create({
             data: {
               providerCode: 'CASHFREE',
               providerEventId: paymentId,
@@ -511,11 +515,30 @@ export class CashfreePaymentService {
               signatureVerified: true,
             },
           });
+          await auditService.record(
+            {
+              actorId: lockedBooking.bookedByUserId,
+              action: AuditAction.MARKETPLACE_PAYMENT_VERIFIED,
+              resourceType: 'PaymentWebhookEventReceipt',
+              resourceId: conflictReceipt.id,
+              details: {
+                providerCode: 'CASHFREE',
+                providerEventId: paymentId,
+                bookingId: lockedBooking.id,
+                amountPaise: order.amountPaise,
+                reconciliationStatus: 'REQUIRES_REVIEW',
+              },
+            },
+            tx
+          );
         }
         await tx.cashfreePaymentOrder.update({
           where: { id: order.id },
           data: {
-            status: 'REQUIRES_REVIEW',
+            // Preserve the first successful Cashfree capture as the order's
+            // canonical paid state. If another payment channel paid the booking,
+            // this Cashfree order remains flagged for manual review.
+            status: order.status === 'PAID' ? 'PAID' : 'REQUIRES_REVIEW',
             cfPaymentStatus: `SUCCESS_CONFLICT_REQUIRES_REVIEW:${paymentId}`,
             lastVerifiedAt: new Date(),
           },
@@ -540,7 +563,7 @@ export class CashfreePaymentService {
         },
       });
 
-      await tx.paymentWebhookEventReceipt.create({
+      const receipt = await tx.paymentWebhookEventReceipt.create({
         data: {
           providerCode: 'CASHFREE',
           providerEventId: paymentId,
@@ -554,6 +577,25 @@ export class CashfreePaymentService {
           signatureVerified: true,
         },
       });
+
+      await auditService.record(
+        {
+          actorId: lockedBooking.bookedByUserId,
+          action: AuditAction.MARKETPLACE_PAYMENT_VERIFIED,
+          resourceType: 'PaymentWebhookEventReceipt',
+          resourceId: receipt.id,
+          details: {
+            providerCode: 'CASHFREE',
+            providerEventId: paymentId,
+            bookingId: lockedBooking.id,
+            amountPaise: order.amountPaise,
+            reconciliationStatus: SLOT_RELEASE_TERMINAL_STATUSES.has(lockedBooking.bookingStatus as any)
+              ? 'REFUND_PENDING'
+              : 'PAID_VERIFIED',
+          },
+        },
+        tx
+      );
 
       await tx.cashfreePaymentOrder.update({
         where: { id: order.id },
