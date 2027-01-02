@@ -10,14 +10,14 @@ import {
   RefundAllocationMode,
 } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error.js';
-import { ErrorCodes } from '../../common/errors/error-codes.js';
+import { ErrorCodes, type ErrorCode } from '../../common/errors/error-codes.js';
 import { prisma, runSerializableTransaction } from '../../database/prisma.js';
 import { SLOT_RELEASE_TERMINAL_STATUSES } from './marketplace.types.js';
 
 const CASHFREE_TEST_BASE_URL = 'https://sandbox.cashfree.com/pg';
 const CASHFREE_API_VERSION = '2025-01-01';
 
-function fail(message: string, statusCode = 503, code = ErrorCodes.SERVICE_UNAVAILABLE): never {
+function fail(message: string, statusCode = 503, code: ErrorCode = ErrorCodes.SERVICE_UNAVAILABLE): never {
   throw new AppError(message, statusCode, code);
 }
 
@@ -164,13 +164,18 @@ export class CashfreePaymentService {
 
     const booking = await prisma.marketplaceBooking.findUnique({
       where: { id: bookingId },
-      include: { bookedByUser: { select: { id: true, mobile: true, fullName: true } } },
     });
     if (!booking) {
       fail('Marketplace booking not found.', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
     if (booking.bookedByUserId !== actor.userId) {
       fail('Only the patient who owns this booking can start its checkout.', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const bookedByUser = await prisma.user.findUnique({
+      where: { id: booking.bookedByUserId },
+    });
+    if (!bookedByUser) {
+      fail('Booking patient account was not found.', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
     // Canonical server-side key survives browser/app retries that generate a new request key.
@@ -186,7 +191,7 @@ export class CashfreePaymentService {
     if (!Number.isSafeInteger(booking.grossTotalAmountPaise) || booking.grossTotalAmountPaise <= 0) {
       fail('Booking amount is invalid. Checkout cannot continue.', 409, ErrorCodes.CONFLICT);
     }
-    if (!/^\+?[1-9][0-9]{9,14}$/.test(booking.bookedByUser.mobile)) {
+    if (!/^\+?[1-9][0-9]{9,14}$/.test(bookedByUser.mobile)) {
       fail('A valid patient phone number is required for Cashfree checkout.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
@@ -254,7 +259,7 @@ export class CashfreePaymentService {
       customer_details: {
         customer_id: `AYV_${createHash('sha256').update(booking.bookedByUserId).digest('hex').slice(0, 24)}`,
         customer_phone: booking.bookedByUser.mobile.replace(/^\+/, ''),
-        ...(booking.bookedByUser.fullName
+        ...(bookedByUser.fullName
           ? { customer_name: booking.bookedByUser.fullName.slice(0, 100) }
           : {}),
       },
