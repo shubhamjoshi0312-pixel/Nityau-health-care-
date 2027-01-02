@@ -18,6 +18,8 @@ const validOrder = (bookingId: string, overrides: Record<string, unknown> = {}) 
 
 const validBooking = (id: string) => ({
   id,
+  // MarketplaceBooking.idempotencyKey is required and unique in the Prisma schema.
+  idempotencyKey: `booking-idem-${id}`,
   // Keep the booking's service + home-visit and commission + partner totals conserved,
   // as required by the same CHECK constraint enforced by PostgreSQL.
   quotedBasePricePaise: 12550,
