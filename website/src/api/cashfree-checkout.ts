@@ -29,8 +29,14 @@ function ensureCashfreeSdkLoaded(): Promise<void> {
     script.async = true;
     script.dataset.ayuvdwarCashfree = 'true';
     script.onload = () => {
-      if (window.Cashfree) resolve();
-      else reject(new Error('Cashfree checkout SDK did not initialise.'));
+      if (window.Cashfree) {
+        resolve();
+      } else {
+        // Do not cache a rejected load forever; a later checkout may retry
+        // after a transient SDK initialisation failure.
+        sdkLoadPromise = null;
+        reject(new Error('Cashfree checkout SDK did not initialise.'));
+      }
     };
     script.onerror = () => {
       sdkLoadPromise = null;
