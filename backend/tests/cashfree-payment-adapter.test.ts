@@ -16,6 +16,17 @@ const validOrder = (bookingId: string, overrides: Record<string, unknown> = {}) 
   ...overrides,
 });
 
+const validBooking = (id: string) => ({
+  id,
+  // Keep the booking's service + home-visit and commission + partner totals conserved,
+  // as required by the same CHECK constraint enforced by PostgreSQL.
+  quotedBasePricePaise: 12550,
+  quotedHomeVisitFeePaise: 0,
+  grossTotalAmountPaise: 12550,
+  platformCommissionPaise: 0,
+  partnerNetPayablePaise: 12550,
+});
+
 const hasPrismaCode = (code: string) => (error: unknown) =>
   Boolean(error && typeof error === 'object' && 'code' in error && error.code === code);
 
@@ -28,7 +39,7 @@ describe('Cashfree in-memory Prisma adapter constraints', () => {
       hasPrismaCode('P2003')
     );
 
-    await db.marketplaceBooking.create({ data: { id: 'booking-checks' } });
+    await db.marketplaceBooking.create({ data: validBooking('booking-checks') });
     for (const overrides of [
       { amountPaise: 0 },
       { amountPaise: Number.MAX_SAFE_INTEGER + 1 },
@@ -46,7 +57,7 @@ describe('Cashfree in-memory Prisma adapter constraints', () => {
 
   it('enforces the one-active-checkout-per-booking partial unique index', async () => {
     const db = new InMemoryPrismaAdapter();
-    await db.marketplaceBooking.create({ data: { id: 'booking-active' } });
+    await db.marketplaceBooking.create({ data: validBooking('booking-active') });
     await db.cashfreePaymentOrder.create({ data: validOrder('booking-active') });
 
     await assert.rejects(
@@ -78,8 +89,8 @@ describe('Cashfree in-memory Prisma adapter constraints', () => {
 
   it('preflights deleteMany restrictions so a failed bulk delete is atomic', async () => {
     const db = new InMemoryPrismaAdapter();
-    await db.marketplaceBooking.create({ data: { id: 'booking-unreferenced' } });
-    await db.marketplaceBooking.create({ data: { id: 'booking-referenced' } });
+    await db.marketplaceBooking.create({ data: validBooking('booking-unreferenced') });
+    await db.marketplaceBooking.create({ data: validBooking('booking-referenced') });
     await db.cashfreePaymentOrder.create({ data: validOrder('booking-referenced') });
 
     await assert.rejects(
