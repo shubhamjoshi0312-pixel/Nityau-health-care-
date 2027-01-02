@@ -5,7 +5,7 @@ import { InMemoryPrismaAdapter } from './helpers/in-memory-prisma-adapter.js';
 const validOrder = (bookingId: string, overrides: Record<string, unknown> = {}) => ({
   id: `cashfree-${bookingId}`,
   bookingId,
-  idempotencyKey: `idem-${bookingId}`,
+  idempotencyKey: `cashfree-idem-${bookingId}`,
   environment: 'test',
   cfOrderId: `cf-${bookingId}`,
   paymentSessionId: `session-${bookingId}`,
