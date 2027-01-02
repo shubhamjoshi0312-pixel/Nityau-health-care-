@@ -49,7 +49,7 @@ describe('Cashfree Sandbox payment primitives', () => {
     const timestamp = '1798545600000';
     const rawBody = Buffer.from('{"type":"PAYMENT_SUCCESS_WEBHOOK","data":{"payment":{"cf_payment_id":123}}}', 'utf8');
     const signature = createHmac('sha256', secret)
-      .update(timestamp + '.' + rawBody.toString('utf8'), 'utf8')
+      .update(timestamp + rawBody.toString('utf8'), 'utf8')
       .digest('base64');
 
     assert.equal(verifyCashfreeWebhookSignature(secret, timestamp, rawBody, signature), true);
