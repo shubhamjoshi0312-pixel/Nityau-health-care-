@@ -126,6 +126,8 @@ android {
 }
 
 dependencies {
+    // Cashfree Hosted Checkout SDK (Sandbox-only integration until explicit live approval).
+    implementation("com.cashfree.pg:api:2.8.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

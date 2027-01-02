@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
+import { openCashfreeSandboxCheckout } from '../api/cashfree-checkout';
 import { patientApi } from '../api/patient.api';
 import type {
   HomeCareBookingRecord,
@@ -62,6 +63,67 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   useEffect(() => {
     void loadAllBookings();
   }, [loadAllBookings]);
+
+  const handleCashfreeCheckout = async (booking: MarketplaceBookingRecord) => {
+    setBusyBookingId(booking.id);
+    setErrorMsg(null);
+    setActionSuccess(null);
+    try {
+      const checkout = await marketplaceApi.createCashfreeCheckoutOrder(booking.id);
+      if (
+        checkout.environment !== 'test' ||
+        !checkout.orderId ||
+        !checkout.paymentSessionId
+      ) {
+        throw new Error('AYUVDWAR did not return a valid Cashfree Sandbox checkout session.');
+      }
+
+      // Cashfree's popup callback is not payment proof. Always poll AYUVDWAR's
+      // authenticated booking API for the server/webhook-confirmed state.
+      await openCashfreeSandboxCheckout(checkout.paymentSessionId);
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1250));
+        const latest = await marketplaceApi.listPatientBookings();
+        setMarketplaceBookings(latest);
+        const updated = latest.find((item) => item.id === booking.id);
+        if (updated?.paymentStatus === 'PAID_VERIFIED') {
+          setActionSuccess(
+            t(
+              'Cashfree भुगतान AYUVDWAR सर्वर द्वारा सत्यापित हो गया है। आपकी बुकिंग कन्फर्म है।',
+              'Cashfree payment verified by AYUVDWAR. Your booking is confirmed.'
+            )
+          );
+          return;
+        }
+        if (updated?.paymentStatus === 'REFUND_PENDING') {
+          setActionSuccess(
+            t(
+              'पेमेंट प्राप्त हुआ, लेकिन बुकिंग समाप्त थी। रिफंड समीक्षा लंबित है।',
+              'Payment was received after the booking ended. A refund review is pending.'
+            )
+          );
+          return;
+        }
+      }
+      setActionSuccess(
+        t(
+          'पेमेंट का अंतिम स्टेटस अभी अपडेट नहीं हुआ है। कुछ देर बाद रीफ़्रेश करें; दोबारा भुगतान न करें।',
+          'Final payment status has not updated yet. Refresh shortly; do not make another payment.'
+        )
+      );
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMsg(err.message);
+      } else if (err instanceof Error) {
+        setErrorMsg(err.message);
+      } else {
+        setErrorMsg(t('Cashfree checkout शुरू नहीं हो सका।', 'Could not start Cashfree checkout.'));
+      }
+    } finally {
+      setBusyBookingId(null);
+      await loadAllBookings();
+    }
+  };
 
   const handleSubmitUtr = async (booking: MarketplaceBookingRecord) => {
     const rawUtr = (utrInputs[booking.id] || '').trim().toUpperCase();
@@ -324,7 +386,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           <span className="badge badge-gold">{b.bookingStatus}</span>
                           <span
                             className={`badge ${
-                              b.paymentStatus === 'CAPTURED_VERIFIED'
+                              b.paymentStatus === 'PAID_VERIFIED' || b.paymentStatus === 'CAPTURED_VERIFIED'
                                 ? 'badge-verified'
                                 : 'badge-warning'
                             }`}
@@ -360,12 +422,16 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           )
                         </p>
 
-                        {b.latestPayment && (
+                        {b.latestPayment && (b.latestPayment.externalReferenceUtr || b.latestPayment.gatewayPaymentId) && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
-                            <strong>{t('जमा किया गया UTR:', 'Submitted Manual UTR:')}</strong>{' '}
-                            {b.latestPayment.externalReferenceUtr}
+                            <strong>
+                              {b.latestPayment.gatewayPaymentId
+                                ? t('Cashfree पेमेंट संदर्भ:', 'Cashfree Payment Reference:')
+                                : t('जमा किया गया UTR:', 'Submitted Manual UTR:')}
+                            </strong>{' '}
+                            {b.latestPayment.gatewayPaymentId || b.latestPayment.externalReferenceUtr}
                             <br />
-                            <strong>{t('सत्यापन स्थिति:', 'UTR Verification Status:')}</strong>{' '}
+                            <strong>{t('सत्यापन स्थिति:', 'Payment Verification Status:')}</strong>{' '}
                             {b.latestPayment.verificationStatus}
                           </div>
                         )}
@@ -403,6 +469,23 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                               marginBottom: '0.85rem',
                             }}
                           >
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              style={{ width: '100%', marginBottom: '0.75rem' }}
+                              disabled={busyBookingId === b.id}
+                              onClick={() => void handleCashfreeCheckout(b)}
+                            >
+                              {busyBookingId === b.id
+                                ? t('सुरक्षित पेमेंट तैयार हो रहा है…', 'Preparing secure checkout…')
+                                : t('Cashfree से सुरक्षित भुगतान करें', 'Pay securely with Cashfree')}
+                            </button>
+                            <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginBottom: '0.55rem' }}>
+                              {t(
+                                'UPI, कार्ड और नेट बैंकिंग उपलब्ध विकल्पों में से चुनें। मैनुअल UTR नीचे वैकल्पिक तरीका है।',
+                                'Choose from available UPI, card and net-banking options. Manual UTR remains as a fallback below.'
+                              )}
+                            </small>
                             <label htmlFor={`utr-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
                               {t(
                                 `मैनुअल UPI / बैंक UTR संदर्भ जमा करें (${formatPaiseToInr(b.grossTotalAmountPaise)})`,

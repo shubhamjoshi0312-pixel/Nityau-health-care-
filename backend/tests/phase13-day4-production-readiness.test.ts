@@ -145,6 +145,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
       '20261216000000_secure_refresh_token_rotation',
+      '20261229110000_cashfree_payment_orders',
     ];
 
     for (const dirName of expectedMigrations) {
@@ -163,7 +164,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       );
     }
 
-    // Verify all 28 core + marketplace models exist in schema.prisma
+    // Verify all core + marketplace models exist in schema.prisma
     const requiredModels = [
       'User',
       'RevokedToken',
@@ -186,6 +187,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       'BookingRescheduleReceipt',
       'PaymentLedgerEntry',
       'PaymentWebhookEventReceipt',
+      'CashfreePaymentOrder',
       'PlatformRefundReserveAccount',
       'PlatformRefundReserveLedger',
       'RefundRequest',
@@ -202,6 +204,17 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
         `schema.prisma must declare model ${modelName}`
       );
     }
+
+    const cashfreeMigrationPath = path.join(
+      migrationsRoot,
+      '20261229110000_cashfree_payment_orders',
+      'migration.sql'
+    );
+    const cashfreeMigration = fs.readFileSync(cashfreeMigrationPath, 'utf8');
+    assert.match(cashfreeMigration, /CashfreePaymentOrder_one_active_per_booking_key/);
+    assert.match(cashfreeMigration, /WHERE "status" IN \('CREATED', 'PENDING'\)/);
+    assert.match(cashfreeMigration, /ALTER COLUMN "externalReferenceUtr" DROP NOT NULL/);
+    assert.match(cashfreeMigration, /"gatewayReference" TEXT/);
   });
 
   it('3. Integrated Production Safety Journey: unverified partner blocking, FINANCE_ADMIN clinical firewall, cross-account isolation, and active-booking deletion guard', async () => {

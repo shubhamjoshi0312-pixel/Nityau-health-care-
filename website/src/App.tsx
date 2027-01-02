@@ -37,6 +37,18 @@ const AppContent: React.FC = () => {
     if (typeof window !== 'undefined' && window.history.state?.ayuvdwarRoute) {
       return window.history.state.ayuvdwarRoute as AppPageRoute;
     }
+
+    // Cashfree can fall back to a top-level return redirect (for example,
+    // when an in-app browser cannot keep the hosted checkout popup open).
+    // Return patients to their bookings page; payment status is still read
+    // exclusively from AYUVDWAR's authenticated backend API.
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('payment_return') === '1'
+    ) {
+      return { page: 'MY_BOOKINGS' };
+    }
+
     return { page: 'AUTH', initialMode: 'LOGIN' };
   });
 

@@ -208,7 +208,8 @@ export interface MarketplaceBookingRecord {
     id: string;
     amountPaise: number;
     channelType: string;
-    externalReferenceUtr: string;
+    externalReferenceUtr?: string | null;
+    gatewayPaymentId?: string | null;
     verificationStatus: string;
     rejectionReason?: string | null;
     createdAt: string;

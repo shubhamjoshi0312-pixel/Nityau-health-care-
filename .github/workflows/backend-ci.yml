@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - staging/render-free-backend
+      - feature/cashfree-sandbox-payments
   pull_request:
     branches:
       - staging/render-free-backend

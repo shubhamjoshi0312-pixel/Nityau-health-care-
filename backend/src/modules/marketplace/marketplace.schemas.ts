@@ -459,3 +459,9 @@ export const publicCatalogSearchQuerySchema = z
     deliveryMode: z.nativeEnum(ServiceDeliveryMode).optional(),
   })
   .strict();
+
+export const createCashfreeCheckoutSchema = z
+  .object({
+    idempotencyKey: z.string().trim().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  })
+  .strict();

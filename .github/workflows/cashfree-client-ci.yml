@@ -1,0 +1,80 @@
+name: Cashfree Client CI
+
+on:
+  push:
+    branches:
+      - feature/cashfree-sandbox-payments
+  pull_request:
+    branches:
+      - fix/verified-collection-vpa-gate
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cashfree-client-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  website:
+    name: Website tests, typecheck and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run website tests
+        run: npm test
+
+      - name: Typecheck website
+        run: npm run typecheck
+
+      - name: Build website
+        run: npm run build
+
+  android-debug:
+    name: Android debug APK build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate ephemeral Android debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
+
+      - name: Build Android debug APK only
+        run: ./gradlew :app:assembleDebug --no-daemon

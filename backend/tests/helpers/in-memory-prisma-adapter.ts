@@ -65,6 +65,7 @@ type MarketplaceTableKey =
   | 'partnerAvailabilitySlot'
   | 'platformCommissionConfig'
   | 'marketplaceBooking'
+  | 'cashfreePaymentOrder'
   | 'bookingRescheduleReceipt'
   | 'paymentLedgerEntry'
   | 'paymentWebhookEventReceipt'
@@ -95,6 +96,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerAvailabilitySlot',
   'platformCommissionConfig',
   'marketplaceBooking',
+  'cashfreePaymentOrder',
   'bookingRescheduleReceipt',
   'paymentLedgerEntry',
   'paymentWebhookEventReceipt',
@@ -220,6 +222,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     partnerAvailabilitySlot: new Map(),
     platformCommissionConfig: new Map(),
     marketplaceBooking: new Map(),
+    cashfreePaymentOrder: new Map(),
     bookingRescheduleReceipt: new Map(),
     paymentLedgerEntry: new Map(),
     paymentWebhookEventReceipt: new Map(),
@@ -1266,6 +1269,24 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     if (table === 'refreshToken' && !this.usersById.has(String(candidate.userId))) {
       throw createForeignKeyConstraintError('RefreshToken.userId');
     }
+    // Row-independent CHECK/FK constraints must run even when this is the first row.
+    if (table === 'cashfreePaymentOrder') {
+      if (!this.marketplaceStores.marketplaceBooking.has(String(candidate.bookingId))) {
+        throw createForeignKeyConstraintError('CashfreePaymentOrder.bookingId');
+      }
+      if (!Number.isSafeInteger(candidate.amountPaise) || candidate.amountPaise <= 0) {
+        throw createCheckConstraintError('CashfreePaymentOrder_amountPaise_check');
+      }
+      if (candidate.currency !== 'INR') {
+        throw createCheckConstraintError('CashfreePaymentOrder_currency_check');
+      }
+      if (!['test', 'production'].includes(String(candidate.environment))) {
+        throw createCheckConstraintError('CashfreePaymentOrder_environment_check');
+      }
+      if (!['CREATED', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED', 'REQUIRES_REVIEW'].includes(String(candidate.status))) {
+        throw createCheckConstraintError('CashfreePaymentOrder_status_check');
+      }
+    }
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
@@ -1397,6 +1418,26 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
             ]);
           }
         }
+      } else if (table === 'cashfreePaymentOrder') {
+        if (row.idempotencyKey === candidate.idempotencyKey) {
+          throw createUniqueConstraintError(['idempotencyKey']);
+        }
+        if (row.cfOrderId === candidate.cfOrderId) {
+          throw createUniqueConstraintError(['cfOrderId']);
+        }
+        if (row.paymentSessionId === candidate.paymentSessionId) {
+          throw createUniqueConstraintError(['paymentSessionId']);
+        }
+        if (candidate.cfPaymentId && row.cfPaymentId === candidate.cfPaymentId) {
+          throw createUniqueConstraintError(['cfPaymentId']);
+        }
+        if (
+          row.bookingId === candidate.bookingId &&
+          ['CREATED', 'PENDING'].includes(String(row.status)) &&
+          ['CREATED', 'PENDING'].includes(String(candidate.status))
+        ) {
+          throw createUniqueConstraintError(['CashfreePaymentOrder_one_active_per_booking_key']);
+        }
       } else if (table === 'bookingRescheduleReceipt') {
         if (row.rescheduleIdempotencyKey === candidate.rescheduleIdempotencyKey) {
           throw createUniqueConstraintError(['rescheduleIdempotencyKey']);
@@ -1405,8 +1446,19 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         if (row.idempotencyKey === candidate.idempotencyKey) {
           throw createUniqueConstraintError(['idempotencyKey']);
         }
-        if (row.externalReferenceUtr === candidate.externalReferenceUtr) {
+        if (
+          candidate.externalReferenceUtr &&
+          row.externalReferenceUtr &&
+          row.externalReferenceUtr === candidate.externalReferenceUtr
+        ) {
           throw createUniqueConstraintError(['externalReferenceUtr']);
+        }
+        if (
+          candidate.gatewayReference &&
+          row.gatewayReference &&
+          row.gatewayReference === candidate.gatewayReference
+        ) {
+          throw createUniqueConstraintError(['gatewayReference']);
         }
         if (
           candidate.gatewayEventId &&
@@ -1583,6 +1635,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     } else if (table === 'platformCommissionConfig') {
       checkRef('marketplaceBooking', 'appliedCommissionConfigId');
     } else if (table === 'marketplaceBooking') {
+      checkRef('cashfreePaymentOrder', 'bookingId');
       checkRef('bookingRescheduleReceipt', 'bookingId');
       checkRef('paymentLedgerEntry', 'bookingId');
       checkRef('paymentWebhookEventReceipt', 'bookingId');
@@ -1845,14 +1898,17 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
 
       deleteMany: async (args?: { where?: Record<string, unknown> }) => {
         const store = this.marketplaceStores[table];
-        let count = 0;
-        for (const [id, item] of store.entries()) {
-          if (matchesWhereClause(item, args?.where)) {
-            store.delete(id);
-            count++;
-          }
+        const matchingRows = Array.from(store.entries()).filter(([, item]) =>
+          matchesWhereClause(item, args?.where)
+        );
+        // Preflight every FK restriction before mutating, matching Prisma's atomic deleteMany behavior.
+        for (const [id] of matchingRows) {
+          this.enforceMarketplaceDeleteRestrict(table, id);
         }
-        return { count };
+        for (const [id] of matchingRows) {
+          store.delete(id);
+        }
+        return { count: matchingRows.length };
       },
 
       count: async (args?: { where?: Record<string, unknown> }) => {
@@ -1875,6 +1931,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   partnerAvailabilitySlot = this.createMarketplaceDelegate('partnerAvailabilitySlot');
   platformCommissionConfig = this.createMarketplaceDelegate('platformCommissionConfig');
   marketplaceBooking = this.createMarketplaceDelegate('marketplaceBooking');
+  cashfreePaymentOrder = this.createMarketplaceDelegate('cashfreePaymentOrder');
   bookingRescheduleReceipt = this.createMarketplaceDelegate('bookingRescheduleReceipt');
   paymentLedgerEntry = this.createMarketplaceDelegate('paymentLedgerEntry');
   paymentWebhookEventReceipt = this.createMarketplaceDelegate('paymentWebhookEventReceipt');

@@ -167,6 +167,16 @@ data class RemoteMarketplaceCatalogItemDto(
   val availableSlots: List<RemotePartnerAvailabilitySlotDto>
 )
 
+data class RemoteCashfreeCheckoutDto(
+  val orderId: String,
+  val paymentSessionId: String,
+  val amountPaise: Long,
+  val currency: String,
+  val status: String,
+  val environment: String,
+  val expiresAt: String
+)
+
 data class RemoteMarketplacePaymentDto(
   val id: String,
   val bookingId: String,
@@ -873,6 +883,38 @@ class BackendMarketplaceRepository(
       path = "/api/v1/patient/marketplace/bookings/${bookingId.trim()}",
       requiresAuth = true,
       responseParser = ::parseMarketplaceBookingJson
+    )
+  }
+
+  /**
+   * Requests a Cashfree Hosted Checkout session from AYUVDWAR's server.
+   * The app never receives or stores Cashfree API credentials.
+   */
+  suspend fun createCashfreeCheckoutOrder(
+    bookingId: String,
+    paymentIdempotencyKey: String = "cf_${UUID.randomUUID()}"
+  ): BackendApiResult<RemoteCashfreeCheckoutDto> {
+    require(bookingId.isNotBlank()) { "bookingId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("idempotencyKey", paymentIdempotencyKey)
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/patient/marketplace/bookings/${bookingId.trim()}/cashfree-checkout",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { json ->
+        RemoteCashfreeCheckoutDto(
+          orderId = json.optString("orderId", ""),
+          paymentSessionId = json.optString("paymentSessionId", ""),
+          amountPaise = json.optLong("amountPaise", 0L),
+          currency = json.optString("currency", "INR"),
+          status = json.optString("status", "CREATED"),
+          environment = json.optString("environment", "test"),
+          expiresAt = json.optString("expiresAt", "")
+        )
+      }
     )
   }
 
