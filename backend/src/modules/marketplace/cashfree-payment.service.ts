@@ -184,7 +184,7 @@ export class CashfreePaymentService {
     // Booking payment expiry is the boundary; a new booking gets a new provider identity.
     const checkoutIdempotencyKey = stableCashfreeBookingIdempotencyKey(booking.id);
 
-    if (booking.bookingStatus !== 'PENDING_PAYMENT' || booking.paymentStatus !== 'UNPAID') {
+    if (booking.bookingStatus !== 'PENDING_PAYMENT' || !['UNPAID', 'PAYMENT_FAILED'].includes(booking.paymentStatus)) {
       fail('This booking is not awaiting payment.', 409, ErrorCodes.CONFLICT);
     }
     if (booking.paymentExpiresAt.getTime() <= Date.now()) {
@@ -304,7 +304,7 @@ export class CashfreePaymentService {
           !latestBooking ||
           latestBooking.bookedByUserId !== actor.userId ||
           latestBooking.bookingStatus !== 'PENDING_PAYMENT' ||
-          latestBooking.paymentStatus !== 'UNPAID' ||
+          !['UNPAID', 'PAYMENT_FAILED'].includes(latestBooking.paymentStatus) ||
           latestBooking.grossTotalAmountPaise !== booking.grossTotalAmountPaise ||
           latestBooking.paymentExpiresAt.getTime() <= Date.now()
         ) {
@@ -489,7 +489,7 @@ export class CashfreePaymentService {
       if (!lockedBooking || lockedBooking.grossTotalAmountPaise !== order.amountPaise) {
         throw new AppError('Booking changed while Cashfree payment was being reconciled.', 409, ErrorCodes.CONFLICT);
       }
-      if (lockedBooking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
+      if (![MarketplacePaymentStatus.UNPAID, MarketplacePaymentStatus.PAYMENT_FAILED].includes(lockedBooking.paymentStatus)) {
         // A second, independently verified successful capture must be auditable,
         // but must never create a second collection credit or trigger an auto-refund.
         const existingReceipt = await tx.paymentWebhookEventReceipt.findUnique({
