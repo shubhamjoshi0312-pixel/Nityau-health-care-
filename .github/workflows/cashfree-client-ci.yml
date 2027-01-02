@@ -6,6 +6,7 @@ on:
       - feature/cashfree-sandbox-payments
   pull_request:
     branches:
+      - verify/commission-effective-window-staging
       - fix/verified-collection-vpa-gate
 
 permissions:
