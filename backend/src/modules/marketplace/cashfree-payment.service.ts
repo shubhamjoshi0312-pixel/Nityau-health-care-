@@ -71,7 +71,7 @@ export function verifyCashfreeWebhookSignature(
 ): boolean {
   if (!secret || !timestamp || !signature || !rawBodyBuffer?.length) return false;
   const expected = createHmac('sha256', secret)
-    .update(timestamp + '.' + rawBodyBuffer.toString('utf8'), 'utf8')
+    .update(timestamp + rawBodyBuffer.toString('utf8'), 'utf8')
     .digest();
   const received = Buffer.from(signature, 'base64');
   return received.length === expected.length && timingSafeEqual(received, expected);
