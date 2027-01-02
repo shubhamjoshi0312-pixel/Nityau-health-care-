@@ -492,6 +492,7 @@ export interface DatabaseClient {
   partnerAvailabilitySlot: MarketplaceModelDelegate;
   platformCommissionConfig: MarketplaceModelDelegate;
   marketplaceBooking: MarketplaceModelDelegate;
+  cashfreePaymentOrder: MarketplaceModelDelegate;
   bookingRescheduleReceipt: MarketplaceModelDelegate;
   paymentLedgerEntry: MarketplaceModelDelegate;
   paymentWebhookEventReceipt: MarketplaceModelDelegate;
@@ -739,6 +740,9 @@ export const prisma: DatabaseClient = {
   },
   get marketplaceBooking() {
     return getActiveClient().marketplaceBooking;
+  },
+  get cashfreePaymentOrder() {
+    return getActiveClient().cashfreePaymentOrder;
   },
   get bookingRescheduleReceipt() {
     return getActiveClient().bookingRescheduleReceipt;
